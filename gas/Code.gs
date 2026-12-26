@@ -274,7 +274,7 @@ function handleApiRequest_(body) {
     if (action === 'import') {
       const list = Array.isArray(req.transactions) ? req.transactions : [];
       const skipDuplicates = req.skipDuplicates !== false;
-      return importTxs_(list, skipDuplicates);
+      return importTxs_(list, skipDuplicates, Boolean(req.skipReturnData));
     }
 
     if (action === 'saveRecurring') {
@@ -508,12 +508,44 @@ function applyRecurringForMonth_(year, month, forceAll, onlyRuleId) {
   return rowsToWrite.length;
 }
 
-function importTxs_(list, skipDuplicates) {
+function importTxs_(list, skipDuplicates, skipReturnData) {
   ensureSheets_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(SHEET_TX);
-  const existing = getAllData_(true).transactions;
-  const seen = existing.slice();
+  const rulesSheet = ss.getSheetByName(SHEET_RULES);
+
+  const rules = [];
+  if (rulesSheet) {
+    const rRows = rulesSheet.getDataRange().getValues();
+    for (let i = 1; i < rRows.length; i++) {
+      const kw = String(rRows[i][0] || '').trim().toLowerCase();
+      const cat = String(rRows[i][1] || '').trim();
+      if (kw && cat) rules.push({ kw, cat });
+    }
+  }
+  const matchRule = (merchant) => {
+    const target = String(merchant || '').trim().toLowerCase();
+    if (!target || !rules.length) return '';
+    for (let i = 0; i < rules.length; i++) {
+      if (target.includes(rules[i].kw) || rules[i].kw.includes(target)) return rules[i].cat;
+    }
+    return '';
+  };
+
+  const seenKeys = new Set();
+  if (skipDuplicates) {
+    const txRows = sheet.getDataRange().getValues();
+    for (let i = 1; i < txRows.length; i++) {
+      const r = txRows[i];
+      if (!r[0] && !r[1] && !r[4] && !r[5]) continue;
+      const d = formatDateValue(r[1]);
+      const tp = String(r[3] || 'expense');
+      const amt = Math.round(Number(r[4]) || 0);
+      const pref = String(r[5] || '').trim().slice(0, 3);
+      seenKeys.add(`${d}|${amt}|${tp}|${pref}`);
+    }
+  }
+
   const now = new Date();
   const baseTs = now.getTime();
   const todayDate = Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd');
@@ -533,7 +565,7 @@ function importTxs_(list, skipDuplicates) {
     const merchant = String(raw.merchant || '결제 내역').trim().slice(0, 40) || '결제 내역';
     let category = String(raw.category || '').trim();
     if (!category || category === '기타') {
-      const ruleCat = findRuleCategory_(merchant);
+      const ruleCat = matchRule(merchant);
       if (ruleCat) category = ruleCat;
     }
     if (!category) category = '기타';
@@ -541,29 +573,28 @@ function importTxs_(list, skipDuplicates) {
     const source = String(raw.source || 'import').trim() || 'import';
     const memo = String(raw.memo || '').trim();
 
-    const prefix = merchant.slice(0, 3);
-    const isDup = skipDuplicates && seen.some(t =>
-      t.date === date &&
-      Number(t.amount) === amount &&
-      t.type === type &&
-      (prefix ? (t.merchant || '').includes(prefix) : true)
-    );
-    if (isDup) {
+    const dedupKey = `${date}|${amount}|${type}|${merchant.slice(0, 3)}`;
+    if (skipDuplicates && seenKeys.has(dedupKey)) {
       skipped++;
       continue;
     }
+    seenKeys.add(dedupKey);
 
-    const item = {
-      id: raw.id || ('tx_imp_' + baseTs + '_' + i),
-      date, time, type, amount, merchant, category, method, source, memo
-    };
-    seen.push(item);
-    rowsToWrite.push([item.id, item.date, item.time, item.type, item.amount, item.merchant, item.category, item.method, item.source, item.memo]);
+    const id = raw.id || ('tx_imp_' + baseTs + '_' + i);
+    rowsToWrite.push([id, date, time, type, amount, merchant, category, method, source, memo]);
   }
 
   if (rowsToWrite.length > 0) {
     const startRow = sheet.getLastRow() + 1;
     sheet.getRange(startRow, 1, rowsToWrite.length, 10).setValues(rowsToWrite);
+  }
+
+  if (skipReturnData) {
+    return {
+      ok: true,
+      added: rowsToWrite.length,
+      skipped
+    };
   }
 
   const latest = getAllData_(true);
@@ -573,7 +604,8 @@ function importTxs_(list, skipDuplicates) {
     skipped,
     budget: latest.budget,
     sheetUrl: latest.sheetUrl,
-    transactions: latest.transactions
+    transactions: latest.transactions,
+    recurring: latest.recurring
   };
 }
 

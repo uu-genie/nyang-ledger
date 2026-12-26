@@ -540,7 +540,11 @@
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
-      <div id="importPreviewList" class="max-h-56 overflow-y-auto divide-y divide-[#F5EBE0] bg-[#FFF8F1] rounded-2xl px-3 py-1 border border-[#F2E4D5] text-[12px]"></div>
+      <div id="importRangeWrap" class="hidden">
+        <label class="text-[11px] font-bold text-[#8C7263]">가져올 기간 선택</label>
+        <select id="importRangeSelect" class="w-full mt-1 px-3 py-2 rounded-2xl bg-white border border-[#EBDCCB] text-[12.5px] font-bold text-[#3D2C24] outline-none focus:border-[#EE8959]"></select>
+      </div>
+      <div id="importPreviewList" class="max-h-52 overflow-y-auto divide-y divide-[#F5EBE0] bg-[#FFF8F1] rounded-2xl px-3 py-1 border border-[#F2E4D5] text-[12px]"></div>
       <label class="flex items-center gap-2 text-[12.5px] font-semibold text-[#6E5446] select-none cursor-pointer">
         <input id="importSkipDupCheck" type="checkbox" checked class="w-4 h-4 accent-[#EE8959] rounded" />
         이미 기록된 중복 내역은 자동으로 건너뛰기
@@ -1037,8 +1041,8 @@
       }
     }
 
-    async function importTransactionsToSheet(txList, skipDuplicates) {
-      return postGasPayload({ action: 'import', transactions: txList, skipDuplicates });
+    async function importTransactionsToSheet(txList, skipDuplicates, skipReturnData = false) {
+      return postGasPayload({ action: 'import', transactions: txList, skipDuplicates, skipReturnData });
     }
 
     async function saveRecurringToSheet(item, applyNow) {
@@ -1886,6 +1890,30 @@
       return Number.isFinite(n) ? n : 0;
     }
 
+    function mapImportCategory(rawCat, merchant, type) {
+      if (type === 'income') return '급여·수입';
+      const validCats = new Set(['식비', '카페', '편의점·마트', '교통', '쇼핑', '구독·통신', '병원·의료', '급여·수입', '기타']);
+      const c = String(rawCat || '').trim();
+      if (c === '생활·의료') return '병원·의료';
+      if (validCats.has(c)) return c;
+      const cl = c.toLowerCase();
+      const m = String(merchant || '');
+      if (/의료|건강|병원|약국|치과|한의원/.test(cl)) return '병원·의료';
+      if (/커피|카페|간식|디저트|베이커리|빵/.test(cl)) return '카페';
+      if (/식비|외식|식사|배달|음식/.test(cl)) return '식비';
+      if (/교통|차량|주유|대중교통|택시|버스|지하철/.test(cl)) return '교통';
+      if (/통신|구독|핸드폰|인터넷|요금/.test(cl)) return '구독·통신';
+      if (/편의점|마트|장보기/.test(cl)) return '편의점·마트';
+      if (/생필품|의류|쇼핑|미용|패션|선물|잡화|화장품/.test(cl)) {
+        if (/GS25|CU|세븐일레븐|이마트|홈플러스|롯데마트|마트|편의점/i.test(m)) return '편의점·마트';
+        return '쇼핑';
+      }
+      if (/월급|급여|수입|용돈|보너스|상여|이자|배당/.test(cl)) return '급여·수입';
+      if (/제미나이|우주패스|넷플릭스|유튜브|스포티파이|멜론|구독|SKT|KT|LG U\+/i.test(m)) return '구독·통신';
+      if (!c) return guessImportCategory(m, type);
+      return '기타';
+    }
+
     function mapSheetRowsToTxs(rows) {
       if (!rows || rows.length < 2) return [];
       const norm = (h) => String(h || '').replace(/\s+/g, '').toLowerCase();
@@ -1895,30 +1923,54 @@
       const matchers = {
         date: ['날짜', '일자', '이용일', '이용일자', '거래일', '거래일자', '거래일시', '결제일', '승인일', '승인일시', 'date'],
         time: ['시간', '시각', '거래시간', '승인시간', 'time'],
-        type: ['구분', '유형', '종류', '거래구분', '입출금', 'type'],
+        type: ['수입/지출', '지출/수입', '수입지출', '구분', '유형', '종류', '거래구분', '입출금', 'type'],
         amount: ['금액', '이용금액', '결제금액', '승인금액', '거래금액', 'amount'],
         expenseAmt: ['출금', '출금액', '지출', '지출금액', '출금(원)'],
         incomeAmt: ['입금', '입금액', '수입', '수입금액', '입금(원)'],
         merchant: ['가맹점', '가맹점명', '사용처', '거래처', '내용', '적요', '내역', '상호', '상호명', 'merchant'],
-        category: ['카테고리', '분류', '항목', 'category'],
+        category: ['카테고리', '분류', '대분류', '항목', 'category'],
+        subCategory: ['하위분류', '소분류', '세부분류'],
         method: ['결제수단', '카드', '카드명', '이용카드', '계좌', '수단', 'method'],
+        methodFallback: ['지불', '지불수단', '결제방법'],
         memo: ['메모', '비고', '상세', 'memo']
       };
 
       const scanLimit = Math.min(rows.length, 10);
       for (let r = 0; r < scanLimit; r++) {
         const mapped = {};
+        const usedIdx = new Set();
         const cells = rows[r] || [];
+
+        // Pass 1: exact header matches first (prevents '수입/지출' -> expenseAmt or '하위분류' -> category)
         cells.forEach((cell, idx) => {
           const h = norm(cell);
           if (!h) return;
           for (const [key, keys] of Object.entries(matchers)) {
             if (mapped[key] !== undefined) continue;
-            if (keys.some(k => h === k || h.includes(k))) {
+            if (keys.some(k => h === k)) {
               mapped[key] = idx;
+              usedIdx.add(idx);
+              break;
             }
           }
         });
+
+        // Pass 2: substring matches on remaining unclaimed columns
+        cells.forEach((cell, idx) => {
+          if (usedIdx.has(idx)) return;
+          const h = norm(cell);
+          if (!h) return;
+          for (const [key, keys] of Object.entries(matchers)) {
+            if (mapped[key] !== undefined) continue;
+            if ((key === 'expenseAmt' || key === 'incomeAmt') && /수입.*지출|지출.*수입|입금.*출금|출금.*입금/.test(h)) continue;
+            if (keys.some(k => h.includes(k))) {
+              mapped[key] = idx;
+              usedIdx.add(idx);
+              break;
+            }
+          }
+        });
+
         const hasAmount = mapped.amount !== undefined || mapped.expenseAmt !== undefined || mapped.incomeAmt !== undefined;
         if (hasAmount && (mapped.date !== undefined || mapped.merchant !== undefined)) {
           headerRowIdx = r;
@@ -1929,7 +1981,6 @@
 
       if (headerRowIdx < 0) return [];
 
-      const validCats = new Set(['식비', '카페', '편의점·마트', '교통', '쇼핑', '구독·통신', '병원·의료', '급여·수입', '기타']);
       const result = [];
       for (let i = headerRowIdx + 1; i < rows.length; i++) {
         const r = rows[i] || [];
@@ -1965,16 +2016,59 @@
           col.date !== undefined ? r[col.date] : '',
           col.time !== undefined ? r[col.time] : ''
         );
-        const merchant = String(col.merchant !== undefined ? r[col.merchant] : '').trim() || '가져온 내역';
-        let category = String(col.category !== undefined ? r[col.category] : '').trim();
-        if (category === '생활·의료') category = '병원·의료';
-        if (!validCats.has(category)) category = guessImportCategory(merchant, type);
-        const method = String(col.method !== undefined ? r[col.method] : '').trim() || '카드결제';
+        const rawCategory = String(col.category !== undefined ? r[col.category] : '').trim();
+        const rawSubCat = String(col.subCategory !== undefined ? r[col.subCategory] : '').trim();
+        const rawMerchant = String(col.merchant !== undefined ? r[col.merchant] : '').trim();
+        const merchant = rawMerchant || rawSubCat || rawCategory || '가져온 내역';
+        const category = mapImportCategory(rawCategory, merchant, type);
+        const primaryMethod = String(col.method !== undefined ? r[col.method] : '').trim();
+        const fallbackMethod = String(col.methodFallback !== undefined ? r[col.methodFallback] : '').trim();
+        const method = primaryMethod || fallbackMethod || '카드결제';
         const memo = String(col.memo !== undefined ? r[col.memo] : '').trim();
 
         result.push({ date, time, type, amount, merchant, category, method, source: 'import', memo });
       }
       return result;
+    }
+
+    function getFilteredPendingImport() {
+      const all = state.pendingImport || [];
+      const rangeVal = document.getElementById('importRangeSelect')?.value || 'all';
+      if (rangeVal === 'all') return all;
+      if (rangeVal === 'recent1y') {
+        const d = new Date();
+        d.setFullYear(d.getFullYear() - 1);
+        const cutoff = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        return all.filter(t => (t.date || '') >= cutoff);
+      }
+      if (/^\d{4}$/.test(rangeVal)) {
+        return all.filter(t => (t.date || '').startsWith(rangeVal + '-'));
+      }
+      return all;
+    }
+
+    function renderImportPreview() {
+      const list = getFilteredPendingImport();
+      const previewEl = document.getElementById('importPreviewList');
+      const sample = list.slice(0, 6);
+      previewEl.innerHTML = sample.map(t => {
+        const sign = t.type === 'expense' ? '-' : '+';
+        const cls = t.type === 'income' ? 'text-[#459A6E]' : (t.type === 'refund' ? 'text-[#5D8FB8]' : 'text-[#3D2C24]');
+        const memoHtml = t.memo ? ` <span class="text-[10.5px] font-medium text-[#A48B7C]">${escapeHtml(t.memo)}</span>` : '';
+        return `
+          <div class="py-2 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-bold text-[#3D2C24] truncate">${escapeHtml(t.merchant)}${memoHtml}</div>
+              <div class="text-[11px] text-[#8C7263]">${t.date} · ${escapeHtml(t.category)} · ${escapeHtml(t.method)}</div>
+            </div>
+            <div class="font-extrabold num shrink-0 ${cls}">${sign}${fmtKRW(t.amount)}</div>
+          </div>
+        `;
+      }).join('') + (list.length > sample.length ? `<div class="py-2 text-center text-[11px] text-[#8C7263]">외 ${(list.length - sample.length).toLocaleString()}건 더 있음</div>` : '');
+
+      const btn = document.getElementById('confirmImportBtn');
+      btn.textContent = `${list.length.toLocaleString()}건 가져오기`;
+      btn.disabled = list.length === 0;
     }
 
     async function handleImportFileSelected(file) {
@@ -2010,25 +2104,35 @@
         }
 
         state.pendingImport = parsed;
-        document.getElementById('importFileMeta').textContent = `${file.name} · 총 ${parsed.length}건 인식됨`;
-        const previewEl = document.getElementById('importPreviewList');
-        const sample = parsed.slice(0, 6);
-        previewEl.innerHTML = sample.map(t => {
-          const sign = t.type === 'expense' ? '-' : '+';
-          const cls = t.type === 'income' ? 'text-[#459A6E]' : (t.type === 'refund' ? 'text-[#5D8FB8]' : 'text-[#3D2C24]');
-          return `
-            <div class="py-2 flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <div class="font-bold text-[#3D2C24] truncate">${escapeHtml(t.merchant)}</div>
-                <div class="text-[11px] text-[#8C7263]">${t.date} · ${escapeHtml(t.category)} · ${escapeHtml(t.method)}</div>
-              </div>
-              <div class="font-extrabold num shrink-0 ${cls}">${sign}${fmtKRW(t.amount)}</div>
-            </div>
-          `;
-        }).join('') + (parsed.length > sample.length ? `<div class="py-2 text-center text-[11px] text-[#8C7263]">외 ${parsed.length - sample.length}건 더 있음</div>` : '');
+        const dates = parsed.map(t => t.date).filter(Boolean).sort();
+        const rangeHint = dates.length ? ` (${dates[0]} ~ ${dates[dates.length - 1]})` : '';
+        document.getElementById('importFileMeta').textContent = `${file.name} · 총 ${parsed.length.toLocaleString()}건${rangeHint}`;
 
-        document.getElementById('confirmImportBtn').textContent = `${parsed.length}건 가져오기`;
-        document.getElementById('confirmImportBtn').disabled = false;
+        const yearCounts = {};
+        for (const t of parsed) {
+          const y = (t.date || '').slice(0, 4);
+          if (/^\d{4}$/.test(y)) yearCounts[y] = (yearCounts[y] || 0) + 1;
+        }
+        const years = Object.keys(yearCounts).sort((a, b) => b.localeCompare(a));
+        const rangeWrap = document.getElementById('importRangeWrap');
+        const rangeSel = document.getElementById('importRangeSelect');
+        if (years.length > 1) {
+          const d1y = new Date();
+          d1y.setFullYear(d1y.getFullYear() - 1);
+          const cutoff = `${d1y.getFullYear()}-${String(d1y.getMonth() + 1).padStart(2, '0')}-${String(d1y.getDate()).padStart(2, '0')}`;
+          const recent1yCount = parsed.filter(t => (t.date || '') >= cutoff).length;
+          rangeSel.innerHTML = [
+            `<option value="all">전체 기간 (${parsed.length.toLocaleString()}건)</option>`,
+            `<option value="recent1y">최근 1년 (${recent1yCount.toLocaleString()}건)</option>`,
+            ...years.map(y => `<option value="${y}">${y}년만 (${yearCounts[y].toLocaleString()}건)</option>`)
+          ].join('');
+          rangeWrap.classList.remove('hidden');
+        } else {
+          rangeSel.innerHTML = '<option value="all">전체 기간</option>';
+          rangeWrap.classList.add('hidden');
+        }
+
+        renderImportPreview();
         document.getElementById('importModal').classList.remove('hidden');
         if (window.lucide) lucide.createIcons();
       } catch (err) {
@@ -2062,6 +2166,7 @@
         const file = e.target.files && e.target.files[0];
         if (file) handleImportFileSelected(file);
       });
+      document.getElementById('importRangeSelect')?.addEventListener('change', renderImportPreview);
       const closeImport = () => {
         document.getElementById('importModal')?.classList.add('hidden');
         state.pendingImport = [];
@@ -2069,31 +2174,55 @@
       document.getElementById('closeImportModal')?.addEventListener('click', closeImport);
       document.getElementById('cancelImportBtn')?.addEventListener('click', closeImport);
       document.getElementById('confirmImportBtn')?.addEventListener('click', async () => {
-        if (!state.pendingImport.length) return;
+        const targets = getFilteredPendingImport();
+        if (!targets.length) return;
         const btn = document.getElementById('confirmImportBtn');
         const skipDup = Boolean(document.getElementById('importSkipDupCheck')?.checked);
+        const BATCH_SIZE = 500;
+        const total = targets.length;
+        let totalAdded = 0;
+        let totalSkipped = 0;
+        let lastRes = null;
+
         btn.disabled = true;
-        btn.textContent = '시트에 저장 중...';
         try {
-          const res = await importTransactionsToSheet(state.pendingImport, skipDup);
-          if (res && res.ok) {
-            if (Array.isArray(res.transactions)) state.transactions = res.transactions;
-            if (res.sheetUrl) state.sheetUrl = res.sheetUrl;
-            saveState();
-            closeImport();
-            renderAll();
-            setSyncUI('ok');
-            showToast(`${res.added}건 가져오기 완료${res.skipped ? ` (중복/제외 ${res.skipped}건)` : ''} 🐾`);
-          } else {
-            showToast((res && res.message) || '가져오기에 실패했어요.');
-            btn.disabled = false;
-            btn.textContent = `${state.pendingImport.length}건 가져오기`;
+          for (let offset = 0; offset < total; offset += BATCH_SIZE) {
+            const chunk = targets.slice(offset, offset + BATCH_SIZE);
+            const isLast = offset + BATCH_SIZE >= total;
+            const doneCount = Math.min(offset + chunk.length, total);
+            btn.textContent = total > BATCH_SIZE
+              ? `저장 중... (${doneCount.toLocaleString()} / ${total.toLocaleString()}건)`
+              : '시트에 저장 중...';
+
+            const res = await importTransactionsToSheet(chunk, skipDup, !isLast);
+            if (res && res.locked) {
+              closeImport();
+              handleLockedResponse(res);
+              return;
+            }
+            if (!res || !res.ok) {
+              showToast((res && res.message) || '가져오기에 실패했어요.');
+              btn.disabled = false;
+              btn.textContent = `${total.toLocaleString()}건 가져오기`;
+              return;
+            }
+            totalAdded += Number(res.added) || 0;
+            totalSkipped += Number(res.skipped) || 0;
+            lastRes = res;
           }
+
+          if (lastRes && Array.isArray(lastRes.transactions)) {
+            applyServerLedgerData(lastRes);
+          } else {
+            await syncFromSheet({ silent: true });
+          }
+          closeImport();
+          showToast(`${totalAdded.toLocaleString()}건 가져오기 완료${totalSkipped ? ` (중복/제외 ${totalSkipped.toLocaleString()}건)` : ''} 🐾`);
         } catch (err) {
           console.error('Import upload error:', err);
-          showToast('시트로 가져오는 중 오류가 발생했어요.');
+          showToast('시트로 가져오는 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.');
           btn.disabled = false;
-          btn.textContent = `${state.pendingImport.length}건 가져오기`;
+          btn.textContent = `${total.toLocaleString()}건 가져오기`;
         }
       });
       document.getElementById('prevMonthBtn').addEventListener('click', () => shiftMonth(-1));
