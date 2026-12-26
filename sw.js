@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nyang-ledger-v10';
+const CACHE_NAME = 'nyang-ledger-v11';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -43,10 +43,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for HTML/same-origin assets, fallback to cache when offline
+  // Network-first for HTML/same-origin assets, bypassing 10-min GitHub Pages HTTP cache on HTML
   if (url.origin === self.location.origin) {
+    const isHtml = event.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
+    const netReq = isHtml ? new Request(event.request, { cache: 'no-cache' }) : event.request;
     event.respondWith(
-      fetch(event.request)
+      fetch(netReq)
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
