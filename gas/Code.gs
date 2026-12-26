@@ -1,6 +1,7 @@
 const SHEET_TX = 'Transactions';
 const SHEET_SETTINGS = 'Settings';
 const SHEET_RULES = 'Rules';
+const SHEET_RECURRING = 'Recurring';
 const SECRET_TOKEN = '';
 
 function setupSheet() {
@@ -23,6 +24,12 @@ function setupSheet() {
     rl = ss.insertSheet(SHEET_RULES);
     rl.appendRow(['merchantKeyword', 'category', 'updatedAt']);
     rl.setFrozenRows(1);
+  }
+  let rec = ss.getSheetByName(SHEET_RECURRING);
+  if (!rec) {
+    rec = ss.insertSheet(SHEET_RECURRING);
+    rec.appendRow(['id', 'dayOfMonth', 'type', 'amount', 'merchant', 'category', 'method', 'memo', 'active', 'lastApplied']);
+    rec.setFrozenRows(1);
   }
   return '초기화 완료!';
 }
@@ -108,14 +115,35 @@ function doPost(e) {
       return jsonResponse(result);
     }
 
+    if (action === 'saveRecurring') {
+      const saved = saveRecurringItem(body.item || {}, Boolean(body.applyNow));
+      return jsonResponse(saved);
+    }
+
+    if (action === 'deleteRecurring') {
+      return jsonResponse(deleteRecurringAndList(body.id));
+    }
+
+    if (action === 'applyRecurring') {
+      return jsonResponse(applyRecurringAndList(body.year, body.month, body.forceAll !== false));
+    }
+
     return jsonResponse({ ok: false, message: '알 수 없는 action입니다.' });
   } catch (err) {
     return jsonResponse({ ok: false, message: String(err) });
   }
 }
 
-function getAllData() {
+function getAllData(skipAutoRecurring) {
   ensureSheets();
+  if (!skipAutoRecurring) {
+    const now = new Date();
+    const y = Number(Utilities.formatDate(now, 'Asia/Seoul', 'yyyy'));
+    const m = Number(Utilities.formatDate(now, 'Asia/Seoul', 'MM'));
+    try {
+      applyRecurringForMonth(y, m, false);
+    } catch (e) {}
+  }
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const txSheet = ss.getSheetByName(SHEET_TX);
   const rows = txSheet.getDataRange().getValues();
@@ -146,7 +174,177 @@ function getAllData() {
   }
   transactions.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
   const sheetUrl = typeof ss.getUrl === 'function' ? ss.getUrl() : '';
-  return { ok: true, budget: getBudget(), sheetUrl, transactions };
+  return { ok: true, budget: getBudget(), sheetUrl, transactions, recurring: getRecurringList() };
+}
+
+function getRecurringList() {
+  ensureSheets();
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_RECURRING);
+  const rows = sheet.getDataRange().getValues();
+  const list = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r[0]) continue;
+    const rawActive = r[8];
+    const active = rawActive === true || String(rawActive).toLowerCase() === 'true' || rawActive === 1 || rawActive === '';
+    list.push({
+      id: String(r[0]),
+      dayOfMonth: Math.max(1, Math.min(31, Number(r[1]) || 1)),
+      type: r[2] === 'income' ? 'income' : 'expense',
+      amount: Number(r[3]) || 0,
+      merchant: String(r[4] || ''),
+      category: String(r[5] || '기타'),
+      method: String(r[6] || '자동이체'),
+      memo: String(r[7] || ''),
+      active,
+      lastApplied: String(r[9] || '').trim()
+    });
+  }
+  list.sort((a, b) => a.dayOfMonth - b.dayOfMonth);
+  return list;
+}
+
+function saveRecurringItem(item, applyNow) {
+  ensureSheets();
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_RECURRING);
+  const rows = sheet.getDataRange().getValues();
+  const id = String(item.id || ('rec_' + Date.now())).trim();
+  const dayOfMonth = Math.max(1, Math.min(31, Math.round(Number(item.dayOfMonth) || 1)));
+  const type = item.type === 'income' ? 'income' : 'expense';
+  const amount = Math.round(Number(item.amount) || 0);
+  const merchant = String(item.merchant || '').trim();
+  const category = String(item.category || (type === 'income' ? '급여·수입' : '기타')).trim();
+  const method = String(item.method || '자동이체').trim();
+  const memo = String(item.memo || '').trim();
+  const active = item.active !== false;
+
+  let existingLastApplied = String(item.lastApplied || '').trim();
+  let updatedRowIdx = -1;
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === id) {
+      if (!existingLastApplied) existingLastApplied = String(rows[i][9] || '').trim();
+      updatedRowIdx = i + 1;
+      break;
+    }
+  }
+
+  const rowValues = [id, dayOfMonth, type, amount, merchant, category, method, memo, active, existingLastApplied];
+  if (updatedRowIdx > 0) {
+    sheet.getRange(updatedRowIdx, 1, 1, 10).setValues([rowValues]);
+  } else {
+    sheet.appendRow(rowValues);
+  }
+
+  let added = 0;
+  if (applyNow && active && amount > 0 && merchant) {
+    const now = new Date();
+    const y = Number(Utilities.formatDate(now, 'Asia/Seoul', 'yyyy'));
+    const m = Number(Utilities.formatDate(now, 'Asia/Seoul', 'MM'));
+    added = applyRecurringForMonth(y, m, true, id);
+  }
+
+  const latest = getAllData(true);
+  return { ok: true, added, ...latest };
+}
+
+function deleteRecurringItem(id) {
+  if (!id) return false;
+  ensureSheets();
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_RECURRING);
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === String(id)) {
+      sheet.deleteRow(i + 1);
+      return true;
+    }
+  }
+  return false;
+}
+
+function deleteRecurringAndList(id) {
+  const ok = deleteRecurringItem(id);
+  return { ok, recurring: getRecurringList() };
+}
+
+function applyRecurringAndList(year, month, forceAll) {
+  const now = new Date();
+  const y = Number(year) || Number(Utilities.formatDate(now, 'Asia/Seoul', 'yyyy'));
+  const m = Number(month) || Number(Utilities.formatDate(now, 'Asia/Seoul', 'MM'));
+  const added = applyRecurringForMonth(y, m, forceAll !== false);
+  const latest = getAllData(true);
+  return { ok: true, added, ...latest };
+}
+
+function applyRecurringForMonth(year, month, forceAll, onlyRuleId) {
+  ensureSheets();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const recSheet = ss.getSheetByName(SHEET_RECURRING);
+  const txSheet = ss.getSheetByName(SHEET_TX);
+  const recRows = recSheet.getDataRange().getValues();
+  if (recRows.length <= 1) return 0;
+
+  const ym = `${year}-${String(month).padStart(2, '0')}`;
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const now = new Date();
+  const nowYm = Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM');
+  const nowDay = Number(Utilities.formatDate(now, 'Asia/Seoul', 'dd'));
+
+  const txRows = txSheet.getDataRange().getValues();
+  const existingIds = new Set();
+  for (let i = 1; i < txRows.length; i++) {
+    if (txRows[i][0]) existingIds.add(String(txRows[i][0]));
+  }
+
+  const rowsToWrite = [];
+  const appliedRecRowNums = [];
+
+  for (let i = 1; i < recRows.length; i++) {
+    const r = recRows[i];
+    const id = String(r[0] || '').trim();
+    if (!id) continue;
+    if (onlyRuleId && id !== String(onlyRuleId)) continue;
+    const rawActive = r[8];
+    const active = rawActive === true || String(rawActive).toLowerCase() === 'true' || rawActive === 1 || rawActive === '';
+    if (!active) continue;
+
+    const amount = Math.round(Number(r[3]) || 0);
+    const merchant = String(r[4] || '').trim();
+    if (amount <= 0 || !merchant) continue;
+
+    const lastApplied = String(r[9] || '').trim();
+    if (lastApplied === ym) continue;
+    if (!forceAll && lastApplied >= ym) continue;
+
+    const dayOfMonth = Math.max(1, Math.min(31, Number(r[1]) || 1));
+    const clampedDay = Math.min(dayOfMonth, daysInMonth);
+
+    if (!forceAll && ym === nowYm && nowDay < clampedDay) continue;
+    if (!forceAll && ym > nowYm) continue;
+
+    const txId = `tx_rec_${id}_${ym}`;
+    if (existingIds.has(txId)) {
+      if (!lastApplied || ym > lastApplied) appliedRecRowNums.push(i + 1);
+      continue;
+    }
+
+    const type = r[2] === 'income' ? 'income' : 'expense';
+    const category = String(r[5] || (type === 'income' ? '급여·수입' : '기타')).trim();
+    const method = String(r[6] || '자동이체').trim();
+    const memo = String(r[7] || '').trim();
+    const dateStr = `${ym}-${String(clampedDay).padStart(2, '0')}`;
+
+    rowsToWrite.push([txId, dateStr, '09:00', type, amount, merchant, category, method, 'recurring', memo]);
+    if (!lastApplied || ym > lastApplied) appliedRecRowNums.push(i + 1);
+  }
+
+  if (rowsToWrite.length > 0) {
+    const startRow = txSheet.getLastRow() + 1;
+    txSheet.getRange(startRow, 1, rowsToWrite.length, 10).setValues(rowsToWrite);
+  }
+  for (let j = 0; j < appliedRecRowNums.length; j++) {
+    recSheet.getRange(appliedRecRowNums[j], 10).setValue(ym);
+  }
+  return rowsToWrite.length;
 }
 
 function importTxs(list, skipDuplicates) {
@@ -502,7 +700,7 @@ function parsePaymentTextServer(raw, forcedSource) {
   return {
     id: 'tx_' + now.getTime(),
     date, time, type, amount, merchant, category, method, source,
-    memo: '단축어 자동 기록 (v4)'
+    memo: ''
   };
 }
 
@@ -520,7 +718,12 @@ function formatTimeValue(v) {
 
 function ensureSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  if (!ss.getSheetByName(SHEET_TX) || !ss.getSheetByName(SHEET_SETTINGS) || !ss.getSheetByName(SHEET_RULES)) {
+  if (
+    !ss.getSheetByName(SHEET_TX) ||
+    !ss.getSheetByName(SHEET_SETTINGS) ||
+    !ss.getSheetByName(SHEET_RULES) ||
+    !ss.getSheetByName(SHEET_RECURRING)
+  ) {
     setupSheet();
   }
 }

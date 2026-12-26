@@ -325,6 +325,28 @@
 
       <!-- SETTINGS VIEW -->
       <section id="view-settings" class="hidden space-y-4 fade-up">
+        <!-- Monthly Recurring Card -->
+        <div class="card p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-[14.5px] font-extrabold text-[#3D2C24]">매달 반복 지출 · 수입</h3>
+              <p class="text-[11px] text-[#8C7263] mt-0.5">설정한 날짜가 되면 매달 자동으로 기록돼요</p>
+            </div>
+            <button id="addRecurringBtn" type="button" class="inline-flex items-center gap-1 text-[12px] font-bold px-3 py-1.5 rounded-xl bg-[#4E392E] text-[#FFFBF6] active:scale-95 transition shrink-0">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              추가
+            </button>
+          </div>
+          <div id="recurringSummaryBar" class="hidden flex items-center justify-between gap-2 text-[11.5px] bg-[#FFF8F1] rounded-2xl px-3 py-2 border border-[#F4E8DC]">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <span class="text-[#8C7263]">고정 지출 <strong id="recExpenseSum" class="text-[#D97040] num">0원</strong></span>
+              <span class="text-[#8C7263]">고정 수입 <strong id="recIncomeSum" class="text-[#459A6E] num">0원</strong></span>
+            </div>
+            <button id="applyRecurringNowBtn" type="button" class="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-[#FFEDE2] text-[#D97040] active:scale-95 transition shrink-0">이번 달 반영</button>
+          </div>
+          <div id="recurringList" class="divide-y divide-[#FAF3EB]"></div>
+        </div>
+
         <div class="card p-4 space-y-3">
           <h3 class="text-[14.5px] font-extrabold text-[#3D2C24]">가계부 설정</h3>
           <div class="flex items-center justify-between py-1">
@@ -500,6 +522,81 @@
     </div>
   </div>
 
+  <!-- Recurring Edit / Add Modal -->
+  <div id="recurringModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-[#FFFDF9] w-full max-w-[440px] rounded-t-3xl sm:rounded-3xl p-5 space-y-3.5 fade-up shadow-2xl border-t-2 sm:border-2 border-[#F3E6D8]">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <img id="recCatImg" src="./cats/sub.jpg" alt="반복 고양이" class="w-10 h-10 rounded-xl cat-img" />
+          <h3 id="recModalTitle" class="text-[16px] font-extrabold text-[#3D2C24]">반복 내역 추가</h3>
+        </div>
+        <button id="closeRecModal" type="button" class="p-1.5 rounded-full hover:bg-[#FFEDE2] text-[#8C7263]" aria-label="닫기">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5 bg-[#F6EBE0] p-1 rounded-2xl" id="recTypeToggle">
+        <button type="button" data-rtype="expense" class="rtype-btn py-1.5 rounded-xl text-[12.5px] font-bold bg-white text-[#3D2C24] shadow-sm">매달 지출</button>
+        <button type="button" data-rtype="income" class="rtype-btn py-1.5 rounded-xl text-[12.5px] font-semibold text-[#8C7263]">매달 수입</button>
+      </div>
+      <div class="space-y-2.5 text-[13px]">
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="col-span-2">
+            <label class="text-[11px] font-bold text-[#8C7263]">금액 (원)</label>
+            <input id="rAmount" type="number" min="0" class="w-full mt-1 px-3.5 py-2.5 rounded-2xl bg-white border border-[#EBDCCB] font-extrabold text-[17px] num outline-none focus:border-[#EE8959]" placeholder="0" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-[#8C7263]">매월 며칠</label>
+            <select id="rDay" class="w-full mt-1 px-2.5 py-2.5 rounded-2xl bg-white border border-[#EBDCCB] font-extrabold text-[14px] num outline-none focus:border-[#EE8959]"></select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[11px] font-bold text-[#8C7263]">가맹점 / 내용</label>
+            <input id="rMerchant" type="text" class="w-full mt-1 px-3 py-2 rounded-2xl bg-white border border-[#EBDCCB] font-semibold outline-none focus:border-[#EE8959]" placeholder="예: 월세, 넷플릭스, 급여" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-[#8C7263]">카테고리</label>
+            <select id="rCategory" class="w-full mt-1 px-3 py-2 rounded-2xl bg-white border border-[#EBDCCB] font-semibold outline-none focus:border-[#EE8959]">
+              <option value="구독·통신">구독·통신</option>
+              <option value="식비">식비</option>
+              <option value="카페">카페</option>
+              <option value="편의점·마트">편의점·마트</option>
+              <option value="교통">교통</option>
+              <option value="쇼핑">쇼핑</option>
+              <option value="병원·의료">병원·의료</option>
+              <option value="급여·수입">급여·수입</option>
+              <option value="기타">기타</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="text-[11px] font-bold text-[#8C7263]">결제수단</label>
+            <input id="rMethod" type="text" class="w-full mt-1 px-3 py-2 rounded-2xl bg-white border border-[#EBDCCB] outline-none focus:border-[#EE8959]" placeholder="자동이체" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-[#8C7263]">메모</label>
+            <input id="rMemo" type="text" class="w-full mt-1 px-3 py-2 rounded-2xl bg-white border border-[#EBDCCB] outline-none focus:border-[#EE8959]" placeholder="선택 입력" />
+          </div>
+        </div>
+        <div class="space-y-2 pt-1">
+          <label class="flex items-center gap-2 text-[12.5px] font-semibold text-[#6E5446] select-none cursor-pointer">
+            <input id="rActiveCheck" type="checkbox" checked class="w-4 h-4 accent-[#EE8959] rounded" />
+            매달 자동 기록 활성화
+          </label>
+          <label id="rApplyNowWrap" class="flex items-center gap-2 text-[12.5px] font-semibold text-[#6E5446] select-none cursor-pointer">
+            <input id="rApplyNowCheck" type="checkbox" checked class="w-4 h-4 accent-[#EE8959] rounded" />
+            저장할 때 이번 달 내역에도 바로 추가
+          </label>
+        </div>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button id="deleteRecBtn" type="button" class="hidden px-4 py-3 rounded-2xl bg-[#FFF0F0] text-[#E05A5A] font-bold text-[13.5px]">삭제</button>
+        <button id="saveRecBtn" type="button" class="flex-1 py-3 rounded-2xl bg-[#4E392E] text-[#FFFBF6] font-extrabold text-[14px] active:scale-[0.98] transition">저장하기</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="hidden toast px-4 py-2.5 rounded-full bg-[#4E392E] text-[#FFFBF6] text-[12.5px] font-bold shadow-xl whitespace-nowrap"></div>
 
@@ -589,6 +686,9 @@
       budget: 1500000,
       sheetUrl: '',
       pendingImport: [],
+      recurring: [],
+      editingRecId: null,
+      recModalType: 'expense',
       transactions: getSeedData(),
       histType: 'all',
       histSource: 'all',
@@ -641,6 +741,7 @@
           state.transactions = Array.isArray(res.transactions) ? res.transactions : [];
           if (typeof res.budget === 'number') state.budget = res.budget;
           if (res.sheetUrl) state.sheetUrl = res.sheetUrl;
+          if (Array.isArray(res.recurring)) state.recurring = res.recurring;
           saveState();
           renderAll();
           lastSyncedAt = Date.now();
@@ -735,13 +836,13 @@
       }
     }
 
-    async function importTransactionsToSheet(txList, skipDuplicates) {
+    async function postGasPayload(payload, gasFn, gasArgs) {
       if (IS_GAS) {
         return new Promise((resolve, reject) => {
           google.script.run
             .withSuccessHandler(resolve)
             .withFailureHandler(reject)
-            .importTxs(txList, skipDuplicates);
+            [gasFn](...gasArgs);
         });
       }
       const apiUrl = getApiUrl();
@@ -749,10 +850,26 @@
         method: 'POST',
         redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'import', transactions: txList, skipDuplicates })
+        body: JSON.stringify(payload)
       });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       return resp.json();
+    }
+
+    async function importTransactionsToSheet(txList, skipDuplicates) {
+      return postGasPayload({ action: 'import', transactions: txList, skipDuplicates }, 'importTxs', [txList, skipDuplicates]);
+    }
+
+    async function saveRecurringToSheet(item, applyNow) {
+      return postGasPayload({ action: 'saveRecurring', item, applyNow }, 'saveRecurringItem', [item, applyNow]);
+    }
+
+    async function deleteRecurringFromSheet(id) {
+      return postGasPayload({ action: 'deleteRecurring', id }, 'deleteRecurringAndList', [id]);
+    }
+
+    async function applyRecurringInSheet(year, month) {
+      return postGasPayload({ action: 'applyRecurring', year, month, forceAll: true }, 'applyRecurringAndList', [year, month, true]);
     }
 
     let homeDonutChart = null;
@@ -766,6 +883,7 @@
           if (Array.isArray(parsed.transactions)) state.transactions = parsed.transactions;
           if (typeof parsed.budget === 'number' && parsed.budget >= 0) state.budget = parsed.budget;
           if (typeof parsed.sheetUrl === 'string') state.sheetUrl = parsed.sheetUrl;
+          if (Array.isArray(parsed.recurring)) state.recurring = parsed.recurring;
         }
       } catch (e) {}
     }
@@ -775,6 +893,7 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           budget: state.budget,
           sheetUrl: state.sheetUrl,
+          recurring: state.recurring,
           transactions: state.transactions
         }));
       } catch (e) {}
@@ -848,16 +967,26 @@
       return m ? m[1].padStart(5, '0') : '';
     }
 
+    function cleanDisplayMemo(memo) {
+      const s = String(memo || '').trim();
+      if (!s || /^단축어 자동 기록/.test(s)) return '';
+      return s;
+    }
+
     function renderTxRow(t) {
       const imgSrc = getCatImg(t.category);
       const sign = t.type === 'expense' ? '-' : '+';
       const amtColor = t.type === 'income' ? 'text-[#459A6E]' : (t.type === 'refund' ? 'text-[#5D8FB8]' : 'text-[#3D2C24]');
       const cleanTime = fmtTime(t.time);
+      const memoText = cleanDisplayMemo(t.memo);
       return `
         <button type="button" data-tx-id="${t.id}" class="tx-row w-full py-3 flex items-center gap-3 text-left hover:bg-[#FFF8F1] active:bg-[#FFEEE0] rounded-2xl px-1.5 -mx-1.5 transition">
           <img src="${imgSrc}" alt="${escapeHtml(t.category)}" class="w-12 h-12 rounded-2xl cat-img shrink-0 shadow-sm" />
           <div class="flex-1 min-w-0">
-            <div class="text-[13.5px] font-extrabold text-[#3D2C24] truncate">${escapeHtml(t.merchant || '미분류')}</div>
+            <div class="flex items-baseline gap-1.5 min-w-0">
+              <span class="text-[13.5px] font-extrabold text-[#3D2C24] truncate ${memoText ? 'shrink-0 max-w-[65%]' : ''}">${escapeHtml(t.merchant || '미분류')}</span>
+              ${memoText ? `<span class="text-[11px] font-medium text-[#A48B7C] truncate">${escapeHtml(memoText)}</span>` : ''}
+            </div>
             <div class="text-[11.5px] text-[#8C7263] mt-0.5 truncate">${escapeHtml(t.category)} · ${escapeHtml(t.method || '결제수단')}${cleanTime ? ' · ' + cleanTime : ''}</div>
           </div>
           <div class="text-[14px] font-extrabold num shrink-0 ${amtColor}">${sign}${fmtKRW(t.amount)}</div>
@@ -1196,6 +1325,94 @@
       if (sheetLink) {
         sheetLink.href = state.sheetUrl || '#';
       }
+
+      const listEl = document.getElementById('recurringList');
+      const sumBar = document.getElementById('recurringSummaryBar');
+      if (!listEl) return;
+
+      const items = Array.isArray(state.recurring) ? state.recurring : [];
+      if (!items.length) {
+        if (sumBar) sumBar.classList.add('hidden');
+        listEl.innerHTML = '<div class="py-5 text-center text-[12px] text-[#8C7263]">등록된 반복 내역이 없어요. 월세·통신비·급여 등을 추가해 보세요 🐾</div>';
+        return;
+      }
+
+      let expSum = 0, incSum = 0;
+      for (const r of items) {
+        if (!r.active) continue;
+        if (r.type === 'income') incSum += Number(r.amount) || 0;
+        else expSum += Number(r.amount) || 0;
+      }
+      if (sumBar) {
+        sumBar.classList.remove('hidden');
+        const expEl = document.getElementById('recExpenseSum');
+        const incEl = document.getElementById('recIncomeSum');
+        if (expEl) expEl.textContent = fmtKRW(expSum);
+        if (incEl) incEl.textContent = fmtKRW(incSum);
+      }
+
+      listEl.innerHTML = items.map(r => {
+        const isInc = r.type === 'income';
+        const sign = isInc ? '+' : '-';
+        const amtCls = isInc ? 'text-[#459A6E]' : 'text-[#3D2C24]';
+        const memoText = cleanDisplayMemo(r.memo);
+        const dayText = r.dayOfMonth >= 31 ? '매월 말일' : `매월 ${r.dayOfMonth}일`;
+        return `
+          <button type="button" data-rec-id="${escapeHtml(r.id)}" class="rec-row w-full py-2.5 flex items-center gap-3 text-left hover:bg-[#FFF8F1] active:bg-[#FFEEE0] rounded-2xl px-1.5 -mx-1.5 transition ${r.active ? '' : 'opacity-50'}">
+            <img src="${getCatImg(r.category)}" alt="${escapeHtml(r.category)}" class="w-10 h-10 rounded-xl cat-img shrink-0" />
+            <div class="flex-1 min-w-0">
+              <div class="flex items-baseline gap-1.5 min-w-0">
+                <span class="text-[13px] font-extrabold text-[#3D2C24] truncate ${memoText ? 'shrink-0 max-w-[60%]' : ''}">${escapeHtml(r.merchant)}</span>
+                ${memoText ? `<span class="text-[10.5px] font-medium text-[#A48B7C] truncate">${escapeHtml(memoText)}</span>` : ''}
+                ${r.active ? '' : '<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-[#F2E9E1] text-[#8C7263] shrink-0">중지</span>'}
+              </div>
+              <div class="text-[11px] text-[#8C7263] mt-0.5 truncate">${dayText} · ${escapeHtml(r.category)} · ${escapeHtml(r.method || '자동이체')}</div>
+            </div>
+            <div class="text-[13.5px] font-extrabold num shrink-0 ${amtCls}">${sign}${fmtKRW(r.amount)}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function syncRecTypeButtons() {
+      document.querySelectorAll('.rtype-btn').forEach(btn => {
+        const active = btn.dataset.rtype === state.recModalType;
+        btn.className = active
+          ? 'rtype-btn py-1.5 rounded-xl text-[12.5px] font-bold bg-white text-[#3D2C24] shadow-sm'
+          : 'rtype-btn py-1.5 rounded-xl text-[12.5px] font-semibold text-[#8C7263]';
+      });
+    }
+
+    function openRecModal(rec = null) {
+      const daySel = document.getElementById('rDay');
+      if (daySel && !daySel.options.length) {
+        for (let d = 1; d <= 31; d++) {
+          const opt = document.createElement('option');
+          opt.value = String(d);
+          opt.textContent = d === 31 ? '말일(31)' : `${d}일`;
+          daySel.appendChild(opt);
+        }
+      }
+      state.editingRecId = rec ? rec.id : null;
+      state.recModalType = rec ? (rec.type === 'income' ? 'income' : 'expense') : 'expense';
+      const defaultCat = rec ? rec.category : (state.recModalType === 'income' ? '급여·수입' : '구독·통신');
+      document.getElementById('recModalTitle').textContent = rec ? '반복 내역 수정' : '반복 내역 추가';
+      document.getElementById('rAmount').value = rec ? rec.amount : '';
+      document.getElementById('rDay').value = String(rec ? rec.dayOfMonth : Math.min(31, new Date().getDate()));
+      document.getElementById('rMerchant').value = rec ? rec.merchant : '';
+      document.getElementById('rCategory').value = defaultCat;
+      document.getElementById('recCatImg').src = getCatImg(defaultCat);
+      document.getElementById('rMethod').value = rec ? (rec.method || '자동이체') : '자동이체';
+      document.getElementById('rMemo').value = rec ? (rec.memo || '') : '';
+      document.getElementById('rActiveCheck').checked = rec ? Boolean(rec.active) : true;
+      const curYm = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+      const alreadyApplied = rec && rec.lastApplied === curYm;
+      document.getElementById('rApplyNowWrap').classList.toggle('hidden', Boolean(alreadyApplied));
+      document.getElementById('rApplyNowCheck').checked = !rec;
+      document.getElementById('deleteRecBtn').classList.toggle('hidden', !rec);
+      syncRecTypeButtons();
+      document.getElementById('recurringModal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
     }
 
     function renderAll() {
@@ -1836,7 +2053,134 @@
         renderAll();
       });
 
-      ['txModal', 'budgetModal', 'importModal'].forEach(id => {
+      document.getElementById('addRecurringBtn')?.addEventListener('click', () => openRecModal(null));
+      document.getElementById('recurringList')?.addEventListener('click', (e) => {
+        const row = e.target.closest('.rec-row');
+        if (!row) return;
+        const rec = state.recurring.find(r => r.id === row.dataset.recId);
+        if (rec) openRecModal(rec);
+      });
+      document.getElementById('applyRecurringNowBtn')?.addEventListener('click', async () => {
+        const btn = document.getElementById('applyRecurringNowBtn');
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '반영 중...';
+        try {
+          const res = await applyRecurringInSheet(state.year, state.month);
+          if (res && res.ok) {
+            if (Array.isArray(res.transactions)) state.transactions = res.transactions;
+            if (Array.isArray(res.recurring)) state.recurring = res.recurring;
+            saveState();
+            renderAll();
+            setSyncUI('ok');
+            showToast(res.added > 0 ? `${getMonthLabel()} 반복 내역 ${res.added}건 반영했어요 🐾` : `${getMonthLabel()} 반복 내역이 이미 모두 반영되어 있어요.`);
+          } else {
+            showToast((res && res.message) || '반복 내역 반영에 실패했어요.');
+          }
+        } catch (err) {
+          console.error('applyRecurring error:', err);
+          showToast('반복 내역 반영 중 오류가 발생했어요.');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      });
+      document.getElementById('closeRecModal')?.addEventListener('click', () => {
+        document.getElementById('recurringModal')?.classList.add('hidden');
+      });
+      document.querySelectorAll('.rtype-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.recModalType = btn.dataset.rtype === 'income' ? 'income' : 'expense';
+          syncRecTypeButtons();
+          const catEl = document.getElementById('rCategory');
+          if (catEl) {
+            if (state.recModalType === 'income') {
+              catEl.value = '급여·수입';
+            } else if (catEl.value === '급여·수입') {
+              catEl.value = '구독·통신';
+            }
+            document.getElementById('recCatImg').src = getCatImg(catEl.value);
+          }
+        });
+      });
+      document.getElementById('rCategory')?.addEventListener('change', (e) => {
+        document.getElementById('recCatImg').src = getCatImg(e.target.value);
+      });
+      document.getElementById('saveRecBtn')?.addEventListener('click', async () => {
+        const amount = Math.round(Number(document.getElementById('rAmount').value) || 0);
+        const merchant = document.getElementById('rMerchant').value.trim();
+        if (amount <= 0 || !merchant) {
+          showToast('금액과 항목명을 입력해 주세요.');
+          return;
+        }
+        const dayOfMonth = Math.max(1, Math.min(31, Number(document.getElementById('rDay').value) || 1));
+        const active = Boolean(document.getElementById('rActiveCheck').checked);
+        const applyWrap = document.getElementById('rApplyNowWrap');
+        const applyNow = active && applyWrap && !applyWrap.classList.contains('hidden') && Boolean(document.getElementById('rApplyNowCheck').checked);
+        const item = {
+          id: state.editingRecId || undefined,
+          dayOfMonth,
+          type: state.recModalType,
+          amount,
+          merchant,
+          category: document.getElementById('rCategory').value,
+          method: document.getElementById('rMethod').value.trim() || '자동이체',
+          memo: document.getElementById('rMemo').value.trim(),
+          active
+        };
+        const btn = document.getElementById('saveRecBtn');
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '저장 중...';
+        try {
+          const res = await saveRecurringToSheet(item, applyNow);
+          if (res && res.ok) {
+            if (Array.isArray(res.transactions)) state.transactions = res.transactions;
+            if (Array.isArray(res.recurring)) state.recurring = res.recurring;
+            saveState();
+            document.getElementById('recurringModal').classList.add('hidden');
+            renderAll();
+            setSyncUI('ok');
+            showToast(res.added > 0 ? '반복 내역 저장 + 이번 달 반영 완료 🐾' : '반복 내역을 저장했어요 🐾');
+          } else {
+            showToast((res && res.message) || '반복 내역 저장에 실패했어요.');
+          }
+        } catch (err) {
+          console.error('saveRecurring error:', err);
+          showToast('반복 내역 저장 중 오류가 발생했어요.');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      });
+      document.getElementById('deleteRecBtn')?.addEventListener('click', async () => {
+        if (!state.editingRecId) return;
+        const delId = state.editingRecId;
+        const btn = document.getElementById('deleteRecBtn');
+        btn.disabled = true;
+        try {
+          const res = await deleteRecurringFromSheet(delId);
+          if (res && res.ok) {
+            state.recurring = Array.isArray(res.recurring)
+              ? res.recurring
+              : state.recurring.filter(r => r.id !== delId);
+            saveState();
+            document.getElementById('recurringModal').classList.add('hidden');
+            renderAll();
+            setSyncUI('ok');
+            showToast('반복 내역을 삭제했어요.');
+          } else {
+            showToast('반복 내역 삭제에 실패했어요.');
+          }
+        } catch (err) {
+          console.error('deleteRecurring error:', err);
+          showToast('반복 내역 삭제 중 오류가 발생했어요.');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      ['txModal', 'budgetModal', 'importModal', 'recurringModal'].forEach(id => {
         document.getElementById(id)?.addEventListener('click', (e) => {
           if (e.target.id === id) e.target.classList.add('hidden');
         });

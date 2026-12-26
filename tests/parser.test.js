@@ -11,7 +11,8 @@ function loadGasRuntime(rulesRows = []) {
   const sheets = {
     Transactions: [['id', 'date', 'time', 'type', 'amount', 'merchant', 'category', 'method', 'source', 'memo']],
     Settings: [['key', 'value'], ['budget', '1500000']],
-    Rules: [['merchantKeyword', 'category', 'updatedAt'], ...rulesRows]
+    Rules: [['merchantKeyword', 'category', 'updatedAt'], ...rulesRows],
+    Recurring: [['id', 'dayOfMonth', 'type', 'amount', 'merchant', 'category', 'method', 'memo', 'active', 'lastApplied']]
   };
 
   const makeSheet = (name) => ({
@@ -32,6 +33,9 @@ function loadGasRuntime(rulesRows = []) {
     }),
     appendRow: (row) => {
       sheets[name].push(row);
+    },
+    deleteRow: (rowNum) => {
+      sheets[name].splice(rowNum - 1, 1);
     },
     setFrozenRows: () => {}
   });
@@ -246,4 +250,34 @@ test('importTxs는 여러 내역을 일괄 저장하고 중복을 건너뛴다',
   assert.equal(res1.skipped, 1);
   const banchan = res1.transactions.find(t => t.merchant === '우리동네반찬');
   assert.equal(banchan.category, '식비');
+});
+
+test('매달 반복 지출/수입 저장, 말일 보정(2월 31일→28일), 중복 방지 및 삭제가 정상 동작한다', () => {
+  const gas = loadGasRuntime();
+  const saved = gas.saveRecurringItem({
+    id: 'rec_rent',
+    dayOfMonth: 31,
+    type: 'expense',
+    amount: 550000,
+    merchant: '월세',
+    category: '기타',
+    method: '자동이체',
+    memo: '매달 말일 이체',
+    active: true
+  }, false);
+  assert.equal(saved.ok, true);
+  assert.equal(saved.recurring.length, 1);
+
+  const addedFeb = gas.applyRecurringForMonth(2026, 2, true);
+  assert.equal(addedFeb, 1);
+  // 같은 달 중복 실행 시 0건
+  assert.equal(gas.applyRecurringForMonth(2026, 2, true), 0);
+
+  const data = gas.getAllData(true);
+  const rentTx = data.transactions.find(t => t.merchant === '월세');
+  assert.equal(rentTx.date, '2026-02-28');
+  assert.equal(rentTx.memo, '매달 말일 이체');
+
+  assert.equal(gas.deleteRecurringItem('rec_rent'), true);
+  assert.equal(gas.getRecurringList().length, 0);
 });
