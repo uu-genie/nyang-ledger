@@ -1,0 +1,155 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+function loadGasRuntime(rulesRows = []) {
+  const codePath = path.join(__dirname, '..', 'gas', 'Code.gs');
+  const source = fs.readFileSync(codePath, 'utf8');
+
+  const sheets = {
+    Transactions: [['id', 'date', 'time', 'type', 'amount', 'merchant', 'category', 'method', 'source', 'memo']],
+    Settings: [['key', 'value'], ['budget', '1500000']],
+    Rules: [['merchantKeyword', 'category', 'updatedAt'], ...rulesRows]
+  };
+
+  const makeSheet = (name) => ({
+    getDataRange: () => ({
+      getValues: () => sheets[name] || []
+    }),
+    appendRow: (row) => {
+      sheets[name].push(row);
+    },
+    setFrozenRows: () => {}
+  });
+
+  const sandbox = {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSheetByName: (name) => (sheets[name] ? makeSheet(name) : null),
+        insertSheet: (name) => {
+          sheets[name] = [];
+          return makeSheet(name);
+        }
+      })
+    },
+    Utilities: {
+      formatDate: (date, _tz, fmt) => {
+        const d = new Date(date);
+        const yyyy = String(d.getFullYear());
+        const MM = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        const HH = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        return fmt
+          .replace('yyyy', yyyy)
+          .replace('MM', MM)
+          .replace('dd', dd)
+          .replace('HH', HH)
+          .replace('mm', mm);
+      }
+    },
+    ContentService: {
+      MimeType: { JSON: 'JSON' },
+      createTextOutput: (text) => ({
+        text,
+        setMimeType() { return this; }
+      })
+    },
+    HtmlService: {
+      XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' }
+    }
+  };
+
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox, { filename: 'Code.gs' });
+  return sandbox;
+}
+
+test('광고/안내 문자는 isAdText에서 걸러진다', () => {
+  const gas = loadGasRuntime();
+  assert.equal(gas.isAdText('(광고) 신한카드 봄맞이 이벤트 안내 무료거부 080-123-4567'), true);
+  assert.equal(gas.isAdText('[광고] 쿠폰 도착! 지금 확인하세요'), true);
+  assert.equal(gas.isAdText('[Web발신] 신한카드 승인 12,000원 스타벅스 (광고 아님)'), false);
+});
+
+test('신한카드 문자 승인 내역 파싱 (식비)', () => {
+  const gas = loadGasRuntime();
+  const raw = `[Web발신]
+신한카드(1234) 승인 홍길동
+11,000원 일시불
+12/25 12:34
+부산돼지국밥
+누적금액 450,000원`;
+  const parsed = gas.parsePaymentTextServer(raw, 'sms');
+  assert.equal(parsed.type, 'expense');
+  assert.equal(parsed.amount, 11000);
+  assert.equal(parsed.merchant, '부산돼지국밥');
+  assert.equal(parsed.category, '식비');
+  assert.equal(parsed.method, '신한카드');
+  assert.equal(parsed.time, '12:34');
+});
+
+test('신한카드 상세 화면 OCR 파싱 (병원/약국 라벨 + 누적 제외)', () => {
+  const gas = loadGasRuntime();
+  const raw = `SKT LTE
+14:22
+상세내역
+이용가맹점 : 밝은내과의원
+결제금액
+28,500원
+결제일시
+2026.12.25 14:20
+신한카드
+누적금액 1,230,000원`;
+  const parsed = gas.parsePaymentTextServer(raw, 'ocr');
+  assert.equal(parsed.type, 'expense');
+  assert.equal(parsed.amount, 28500);
+  assert.equal(parsed.merchant, '밝은내과의원');
+  assert.equal(parsed.category, '병원·의료');
+  assert.equal(parsed.date, '2026-12-25');
+  assert.equal(parsed.time, '14:22');
+});
+
+test('iM뱅크 잠금화면 출금/입금 OCR 파싱', () => {
+  const gas = loadGasRuntime();
+  const raw = `SKT 5G
+12월 25일 (금)
+iM뱅크
+출금 6,800원
+스타벅스 센텀점
+잔액 1,245,000원`;
+  const parsed = gas.parsePaymentTextServer(raw, 'ocr');
+  assert.equal(parsed.type, 'expense');
+  assert.equal(parsed.amount, 6800);
+  assert.equal(parsed.merchant, '스타벅스 센텀점');
+  assert.equal(parsed.category, '카페');
+  assert.equal(parsed.method, 'iM뱅크');
+});
+
+test('결제 취소(환불) 문구 파싱', () => {
+  const gas = loadGasRuntime();
+  const raw = `삼성카드 승인취소
+15,000원
+12/16 13:10
+쿠팡`;
+  const parsed = gas.parsePaymentTextServer(raw, 'sms');
+  assert.equal(parsed.type, 'refund');
+  assert.equal(parsed.amount, 15000);
+  assert.equal(parsed.merchant, '쿠팡');
+  assert.equal(parsed.category, '쇼핑');
+});
+
+test('Rules 시트 단골 가맹점 카테고리가 우선 적용된다', () => {
+  const gas = loadGasRuntime([
+    ['우리동네반찬', '식비', '2026-12-20 10:00']
+  ]);
+  const raw = `현대카드 승인
+18,000원
+12/25 18:10
+우리동네반찬`;
+  const parsed = gas.parsePaymentTextServer(raw, 'sms');
+  assert.equal(parsed.merchant, '우리동네반찬');
+  assert.equal(parsed.category, '식비');
+});

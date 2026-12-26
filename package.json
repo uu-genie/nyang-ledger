@@ -1,0 +1,17 @@
+{
+  "name": "nyang-ledger",
+  "version": "1.0.0",
+  "private": true,
+  "description": "냥냥 가계부 — iPhone PWA (GitHub Pages) + Google Sheets & Apps Script (clasp)",
+  "scripts": {
+    "test": "node --test tests/parser.test.js",
+    "sync:index": "cp index.html gas/Index.html",
+    "gas:login": "clasp login --no-localhost",
+    "gas:push": "npm run sync:index && clasp push --force",
+    "gas:deployments": "clasp deployments",
+    "gas:deploy": "bash scripts/deploy-gas.sh"
+  },
+  "devDependencies": {
+    "@google/clasp": "^3.4.1"
+  }
+}
