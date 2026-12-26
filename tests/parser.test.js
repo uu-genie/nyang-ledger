@@ -18,6 +18,18 @@ function loadGasRuntime(rulesRows = []) {
     getDataRange: () => ({
       getValues: () => sheets[name] || []
     }),
+    getLastRow: () => (sheets[name] ? sheets[name].length : 0),
+    getRange: (row, col, numRows = 1) => ({
+      setValue: (val) => {
+        if (!sheets[name][row - 1]) sheets[name][row - 1] = [];
+        sheets[name][row - 1][col - 1] = val;
+      },
+      setValues: (vals) => {
+        for (let r = 0; r < numRows; r++) {
+          sheets[name][row - 1 + r] = vals[r];
+        }
+      }
+    }),
     appendRow: (row) => {
       sheets[name].push(row);
     },
@@ -27,6 +39,7 @@ function loadGasRuntime(rulesRows = []) {
   const sandbox = {
     SpreadsheetApp: {
       getActiveSpreadsheet: () => ({
+        getUrl: () => 'https://docs.google.com/spreadsheets/d/mock-sheet-id/edit',
         getSheetByName: (name) => (sheets[name] ? makeSheet(name) : null),
         insertSheet: (name) => {
           sheets[name] = [];
@@ -208,4 +221,29 @@ test('구글 시트 시간 Date 객체(1899-12-30)를 HH:mm으로 포맷한다',
   assert.equal(gas.formatTimeValue('Sat Dec 30 1899 09:05:00 GMT+0827'), '09:05');
   assert.equal(gas.formatTimeValue('11:45'), '11:45');
   assert.equal(gas.formatTimeValue(''), '');
+});
+
+test('getAllData는 sheetUrl을 반환하고 id가 빈 수기 행에도 ID를 자동 부여한다', () => {
+  const gas = loadGasRuntime();
+  const sheet = gas.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Transactions');
+  sheet.appendRow(['', '2026-12-26', '13:10', 'expense', 9500, '김밥천국', '식비', '신한카드', 'manual', '']);
+  const data = gas.getAllData();
+  assert.equal(data.sheetUrl, 'https://docs.google.com/spreadsheets/d/mock-sheet-id/edit');
+  assert.equal(data.transactions.length, 1);
+  assert.ok(data.transactions[0].id.startsWith('tx_sheet_'));
+  assert.equal(data.transactions[0].merchant, '김밥천국');
+});
+
+test('importTxs는 여러 내역을 일괄 저장하고 중복을 건너뛴다', () => {
+  const gas = loadGasRuntime([['우리동네반찬', '식비', '2026-12-20 10:00']]);
+  const res1 = gas.importTxs([
+    { date: '2026-12-26', time: '12:00', type: 'expense', amount: 12000, merchant: '우리동네반찬', category: '기타', method: '신한카드' },
+    { date: '2026-12-26', time: '12:00', type: 'expense', amount: 12000, merchant: '우리동네반찬', category: '기타', method: '신한카드' },
+    { date: '2026-12-26', time: '15:00', type: 'income', amount: 50000, merchant: '용돈', category: '급여·수입', method: '토스뱅크' }
+  ], true);
+  assert.equal(res1.ok, true);
+  assert.equal(res1.added, 2);
+  assert.equal(res1.skipped, 1);
+  const banchan = res1.transactions.find(t => t.merchant === '우리동네반찬');
+  assert.equal(banchan.category, '식비');
 });

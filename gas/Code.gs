@@ -101,6 +101,13 @@ function doPost(e) {
       return jsonResponse({ ok: true, budget: Number(body.budget) || 0 });
     }
 
+    if (action === 'import') {
+      const list = Array.isArray(body.transactions) ? body.transactions : [];
+      const skipDuplicates = body.skipDuplicates !== false;
+      const result = importTxs(list, skipDuplicates);
+      return jsonResponse(result);
+    }
+
     return jsonResponse({ ok: false, message: '알 수 없는 action입니다.' });
   } catch (err) {
     return jsonResponse({ ok: false, message: String(err) });
@@ -115,9 +122,17 @@ function getAllData() {
   const transactions = [];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
-    if (!r[0]) continue;
+    const hasContent = Boolean(r[0] || r[1] || r[4] || r[5]);
+    if (!hasContent) continue;
+    let id = String(r[0] || '').trim();
+    if (!id) {
+      id = 'tx_sheet_' + Date.now() + '_' + i;
+      try {
+        txSheet.getRange(i + 1, 1).setValue(id);
+      } catch (e) {}
+    }
     transactions.push({
-      id: String(r[0]),
+      id,
       date: formatDateValue(r[1]),
       time: formatTimeValue(r[2]),
       type: String(r[3] || 'expense'),
@@ -130,7 +145,77 @@ function getAllData() {
     });
   }
   transactions.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-  return { ok: true, budget: getBudget(), transactions };
+  const sheetUrl = typeof ss.getUrl === 'function' ? ss.getUrl() : '';
+  return { ok: true, budget: getBudget(), sheetUrl, transactions };
+}
+
+function importTxs(list, skipDuplicates) {
+  ensureSheets();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_TX);
+  const existing = getAllData().transactions;
+  const seen = existing.slice();
+  const now = new Date();
+  const baseTs = now.getTime();
+  const todayDate = Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd');
+  const rowsToWrite = [];
+  let skipped = 0;
+
+  for (let i = 0; i < list.length; i++) {
+    const raw = list[i] || {};
+    const amount = Math.round(Number(raw.amount) || 0);
+    if (amount <= 0) {
+      skipped++;
+      continue;
+    }
+    const type = ['expense', 'income', 'refund'].includes(raw.type) ? raw.type : 'expense';
+    const date = String(raw.date || todayDate).trim() || todayDate;
+    const time = formatTimeValue(raw.time || '') || '00:00';
+    const merchant = String(raw.merchant || '결제 내역').trim().slice(0, 40) || '결제 내역';
+    let category = String(raw.category || '').trim();
+    if (!category || category === '기타') {
+      const ruleCat = findRuleCategory(merchant);
+      if (ruleCat) category = ruleCat;
+    }
+    if (!category) category = '기타';
+    const method = String(raw.method || '카드결제').trim() || '카드결제';
+    const source = String(raw.source || 'import').trim() || 'import';
+    const memo = String(raw.memo || '').trim();
+
+    const prefix = merchant.slice(0, 3);
+    const isDup = skipDuplicates && seen.some(t =>
+      t.date === date &&
+      Number(t.amount) === amount &&
+      t.type === type &&
+      (prefix ? (t.merchant || '').includes(prefix) : true)
+    );
+    if (isDup) {
+      skipped++;
+      continue;
+    }
+
+    const item = {
+      id: raw.id || ('tx_imp_' + baseTs + '_' + i),
+      date, time, type, amount, merchant, category, method, source, memo
+    };
+    seen.push(item);
+    rowsToWrite.push([item.id, item.date, item.time, item.type, item.amount, item.merchant, item.category, item.method, item.source, item.memo]);
+  }
+
+  if (rowsToWrite.length > 0) {
+    const startRow = sheet.getLastRow() + 1;
+    sheet.getRange(startRow, 1, rowsToWrite.length, 10).setValues(rowsToWrite);
+  }
+
+  const latest = getAllData();
+  return {
+    ok: true,
+    added: rowsToWrite.length,
+    skipped,
+    budget: latest.budget,
+    sheetUrl: latest.sheetUrl,
+    transactions: latest.transactions
+  };
 }
 
 function appendTx(tx) {
