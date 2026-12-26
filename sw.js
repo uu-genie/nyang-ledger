@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nyang-ledger-v2';
+const CACHE_NAME = 'nyang-ledger-v3';
 const STATIC_ASSETS = [
   './',
   './index.html',

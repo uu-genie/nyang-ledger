@@ -119,7 +119,7 @@ function getAllData() {
     transactions.push({
       id: String(r[0]),
       date: formatDateValue(r[1]),
-      time: String(r[2] || ''),
+      time: formatTimeValue(r[2]),
       type: String(r[3] || 'expense'),
       amount: Number(r[4]) || 0,
       merchant: String(r[5] || ''),
@@ -424,6 +424,13 @@ function parsePaymentTextServer(raw, forcedSource) {
 function formatDateValue(v) {
   if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM-dd');
   return String(v || '');
+}
+
+function formatTimeValue(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Seoul', 'HH:mm');
+  const s = String(v || '').trim();
+  const m = s.match(/(\d{1,2}:\d{2})/);
+  return m ? m[1].padStart(5, '0') : s;
 }
 
 function ensureSheets() {

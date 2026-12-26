@@ -201,3 +201,11 @@ iM뱅크 12/26 11:13 | 24613**9814
   assert.equal(parsed.method, 'iM뱅크');
   assert.equal(parsed.time, '11:13');
 });
+
+test('구글 시트 시간 Date 객체(1899-12-30)를 HH:mm으로 포맷한다', () => {
+  const gas = loadGasRuntime();
+  assert.equal(gas.formatTimeValue(new Date(1899, 11, 30, 14, 20, 0)), '14:20');
+  assert.equal(gas.formatTimeValue('Sat Dec 30 1899 09:05:00 GMT+0827'), '09:05');
+  assert.equal(gas.formatTimeValue('11:45'), '11:45');
+  assert.equal(gas.formatTimeValue(''), '');
+});
