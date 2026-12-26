@@ -393,3 +393,81 @@ test('결제수단 목록 저장 및 조회(setPaymentMethods)가 정상 동작�
   const listRes = gas.apiCall({ action: 'list', secret: 'pw1234' });
   assert.deepEqual(Array.from(listRes.paymentMethods), ['신한카드', '국민카드', '롯데카드', '현금']);
 });
+
+test('syncRules가 기본 분류 + 괄호 단골 상호를 통합·중복제거해 Rules 시트에 등록한다', () => {
+  const gas = loadGasRuntime();
+  gas.apiCall({ action: 'setupSecret', newSecret: 'pw1234' });
+  const txSheet = gas.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Transactions');
+  const sampleTxs = [
+    ['t1', '2026-12-01', '10:00', 'expense', 5000, '커피(투썸)', '카페', '신한카드', 'import', ''],
+    ['t2', '2026-12-02', '10:00', 'expense', 5000, '커피(투쌈)', '카페', '신한카드', 'import', ''],
+    ['t3', '2026-12-03', '20:00', 'expense', 60000, '숙박(투쌈_꿀스테이)', '문화생활', '신한카드', 'import', ''],
+    ['t4', '2026-12-04', '11:00', 'expense', 4500, '커피(우리동네)', '카페', '신한카드', 'import', ''],
+    ['t5', '2026-12-05', '11:00', 'expense', 4500, '커피(동네커피)', '카페', '신한카드', 'import', ''],
+    ['t6', '2026-12-06', '12:00', 'expense', 12000, '점심(완뚝순부두)', '식비', '신한카드', 'import', ''],
+    ['t7', '2026-12-07', '12:00', 'expense', 12000, '점심(완뚝순두부)', '식비', '신한카드', 'import', ''],
+    ['t8', '2026-12-08', '13:00', 'expense', 6000, '커피(파스쿠치)', '카페', '신한카드', 'import', ''],
+    ['t9', '2026-12-09', '13:00', 'expense', 6000, '커피(파스쿠찌)', '카페', '신한카드', 'import', ''],
+    ['t10', '2026-12-10', '14:00', 'expense', 15000, '점심(미즈)', '식비', '신한카드', 'import', ''],
+    ['t11', '2026-12-11', '14:00', 'expense', 15000, '점심(미즈컨테이너)', '식비', '신한카드', 'import', ''],
+    ['t12', '2026-12-12', '15:00', 'expense', 30000, '미용(임희진헤어)', '미용', '신한카드', 'import', ''],
+    ['t13', '2026-12-13', '15:00', 'expense', 30000, '미용(임희진헤어)', '미용', '신한카드', 'import', ''],
+    ['t14', '2026-12-14', '09:00', 'expense', 20000, '조기축구(에이스)', '문화생활', '신한카드', 'import', ''],
+    ['t15', '2026-12-15', '09:00', 'expense', 20000, '조기축구(에이스)', '문화생활', '신한카드', 'import', ''],
+    ['t16', '2026-12-16', '18:00', 'expense', 40000, '모임(수산시장)', '문화생활', '신한카드', 'import', ''],
+    ['t17', '2026-12-17', '18:00', 'expense', 40000, '모임(수산시장)', '문화생활', '신한카드', 'import', ''],
+    ['t18', '2026-12-18', '16:00', 'expense', 5000, '약국(파스)', '병원·의료', '신한카드', 'import', ''],
+    ['t19', '2026-12-19', '16:00', 'expense', 5000, '약국(파스)', '병원·의료', '신한카드', 'import', ''],
+    ['t20', '2026-12-20', '17:00', 'expense', 5500, '커피(엔젤)', '카페', '신한카드', 'import', ''],
+    ['t21', '2026-12-21', '17:00', 'expense', 5500, '커피(엔젤리너스)', '카페', '신한카드', 'import', ''],
+    ['t22', '2026-12-22', '19:00', 'expense', 20000, '저녁(bhc)', '식비', '신한카드', 'import', ''],
+    ['t23', '2026-12-23', '19:00', 'expense', 20000, '저녁(bhc치킨)', '식비', '신한카드', 'import', '']
+  ];
+  sampleTxs.forEach(r => txSheet.appendRow(r));
+
+  const res = gas.apiCall({ action: 'syncRules', secret: 'pw1234', minVisits: 2, includeDefaults: true });
+  assert.equal(res.ok, true);
+  assert.ok(res.addedDefaults >= 30);
+  assert.ok(res.addedExtracted >= 6);
+
+  const rulesSheet = gas.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Rules');
+  const ruleRows = rulesSheet.getDataRange().getValues().slice(1);
+  const byKw = new Map(ruleRows.map(r => [String(r[0]).toLowerCase(), String(r[1])]));
+
+  // 통합 확인
+  assert.equal(byKw.get('투썸플레이스'), '카페');
+  assert.equal(byKw.has('투썸'), false);
+  assert.equal(byKw.has('투쌈'), false);
+  assert.equal(byKw.get('동네커피'), '카페');
+  assert.equal(byKw.has('우리동네'), false);
+  assert.equal(byKw.get('완뚝순두부'), '식비');
+  assert.equal(byKw.has('완뚝순부두'), false);
+  assert.equal(byKw.get('파스쿠찌'), '카페');
+  assert.equal(byKw.has('파스쿠치'), false);
+  assert.equal(byKw.get('미즈컨테이너'), '식비');
+  assert.equal(byKw.has('미즈'), false);
+  assert.equal(byKw.get('엔제리너스'), '카페');
+  assert.equal(byKw.has('엔젤'), false);
+  assert.equal(byKw.get('임희진헤어'), '미용');
+  assert.equal(byKw.get('bhc'), '식비');
+  assert.equal(byKw.has('bhc치킨'), false);
+
+  // 모임/물품/숙박 제외 확인
+  assert.equal(byKw.has('에이스'), false);
+  assert.equal(byKw.has('수산시장'), false);
+  assert.equal(byKw.has('파스'), false);
+
+  // 중복 실행 시 0건 추가(멱등성)
+  const res2 = gas.apiCall({ action: 'syncRules', secret: 'pw1234', minVisits: 2, includeDefaults: true });
+  assert.equal(res2.ok, true);
+  assert.equal(res2.added, 0);
+
+  // 실제 카드 알림 분류 검증 (미즈컨테이너는 식비, 미즈노는 오분류 안 됨)
+  assert.equal(gas.findRuleCategory_('투썸플레이스 대구범어점'), '카페');
+  assert.equal(gas.findRuleCategory_('파스쿠찌 수성못점'), '카페');
+  assert.equal(gas.findRuleCategory_('임희진헤어'), '미용');
+  assert.equal(gas.findRuleCategory_('미즈컨테이너 대구점'), '식비');
+  assert.equal(gas.findRuleCategory_('미즈노코리아'), '');
+  assert.equal(gas.findRuleCategory_('파스'), '');
+});
+

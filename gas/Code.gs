@@ -294,6 +294,10 @@ function handleApiRequest_(body) {
       return applyRecurringAndList_(req.year, req.month, req.forceAll !== false);
     }
 
+    if (action === 'syncRules') {
+      return syncRulesFromTxs_(Number(req.minVisits) || 2, req.includeDefaults !== false);
+    }
+
     return { ok: false, message: '알 수 없는 action입니다.' };
   } catch (err) {
     return { ok: false, message: String(err) };
@@ -824,14 +828,268 @@ function findRuleCategory_(merchant) {
   if (!target) return '';
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_RULES);
   const rows = sheet.getDataRange().getValues();
+  let bestCat = '';
+  let bestLen = 0;
   for (let i = 1; i < rows.length; i++) {
     const kw = String(rows[i][0] || '').trim().toLowerCase();
     const cat = String(rows[i][1] || '').trim();
-    if (kw && cat && (target.includes(kw) || kw.includes(target))) {
-      return cat;
+    if (!kw || !cat || kw.length < 2) continue;
+    if (target === kw) return cat;
+    if (target.includes(kw) && kw.length > bestLen) {
+      bestLen = kw.length;
+      bestCat = cat;
     }
   }
-  return '';
+  return bestCat;
+}
+
+const DEFAULT_BASE_RULES_ = [
+  ['투썸플레이스', '카페'],
+  ['스타벅스', '카페'],
+  ['메가커피', '카페'],
+  ['컴포즈', '카페'],
+  ['이디야', '카페'],
+  ['폴바셋', '카페'],
+  ['빽다방', '카페'],
+  ['할리스', '카페'],
+  ['공차', '카페'],
+  ['배달의민족', '식비'],
+  ['요기요', '식비'],
+  ['쿠팡이츠', '식비'],
+  ['맥도날드', '식비'],
+  ['버거킹', '식비'],
+  ['롯데리아', '식비'],
+  ['서브웨이', '식비'],
+  ['CU', '편의점·마트'],
+  ['GS25', '편의점·마트'],
+  ['세븐일레븐', '편의점·마트'],
+  ['이마트', '편의점·마트'],
+  ['홈플러스', '편의점·마트'],
+  ['롯데마트', '편의점·마트'],
+  ['다이소', '생필품'],
+  ['올리브영', '쇼핑'],
+  ['무신사', '쇼핑'],
+  ['유니클로', '쇼핑'],
+  ['자라', '쇼핑'],
+  ['카카오T', '교통'],
+  ['코레일', '교통'],
+  ['KTX', '교통'],
+  ['CGV', '문화생활'],
+  ['메가박스', '문화생활'],
+  ['롯데시네마', '문화생활'],
+  ['교보문고', '교육'],
+  ['알라딘', '교육'],
+  ['예스24', '교육'],
+  ['넷플릭스', '구독·통신'],
+  ['유튜브', '구독·통신'],
+  ['멜론', '구독·통신'],
+  ['스포티파이', '구독·통신']
+];
+
+const RULE_ALIAS_MAP_ = {
+  '투썸': '투썸플레이스',
+  '스벅': '스타벅스',
+  '사운즈': '사운즈커피',
+  '프랭크': '프랭크버거',
+  '미즈': '미즈컨테이너',
+  '엔젤': '엔제리너스',
+  '엔젤리너스': '엔제리너스',
+  '할리스커피': '할리스',
+  '한솥': '한솥도시락',
+  '엽떡': '엽기떡볶이',
+  '교촌': '교촌치킨',
+  '이춘봉치킨': '이춘봉',
+  'bhc치킨': 'bhc',
+  'bbq치킨': 'bbq',
+  '방천가족': '방천가족족발',
+  '21세기': '21세기내과',
+  '경대믿음': '경대믿음정형외과',
+  '앤티앤스프레즐': '앤티앤스',
+  '배민': '배달의민족',
+  '우리동네': '동네커피',
+  '파스쿠치': '파스쿠찌',
+  '완뚝순부두': '완뚝순두부',
+  '매트로안과': '메트로안과',
+  '씨유': 'CU'
+};
+
+const RULE_SKIP_SET_ = new Set([
+  // 모임명 · 지인 · 가족
+  '에이스', '수산시장', '구조연합', '다빈치',
+  '상욱', '혜림', '상욱혜림', '재훈', '태용', '태형', '정석', '문준',
+  '진민', '동민', '종규', '재억', '령경', '도형이형', '성준이형',
+  '엄마', '아빠', '오빠', '언니', '동생', '친구', '회사', '집', '본인',
+  // 물품명 · 일반어 · 장소어
+  '파스', '과자', '음료', '바지', '팬티', '마스크', '로션', '면도기',
+  '딸기', '약과', '습진약', '카포드세재', '카포드캡슐세재', '사이다', '펩시제로',
+  '아이스크림', '샐러드', '간식', '선물', '커피', '점심', '저녁', '아침',
+  '닭꼬치', '족발', '츄러스', '골프', '축구', '피부과', '정형외과', '안과',
+  '편의점', '마트', '시내', '지하', '포항', '동대구역', '무인가게', '중앙시장',
+  '공홈', '2some', '그립',
+  // 오픈마켓 · 종합몰 · 결제수단 (카테고리가 매번 달라짐)
+  '쿠팡', '네이버', '11번가', 'g마켓', '지마켓', '위메프', '롯데온',
+  '티몬', '옥션', '오늘의집', '당근', 'ssg', '알리', '신세계', '신세계백화점',
+  '신한올댓', '칠성몰', '카카오', '카카오톡', '카카오선물', '토스', '토스쇼핑',
+  '현금', '이체', '인터넷', '온라인', '마켓컬리', '컬리', '중고나라',
+  'gs샵', '인터파크', 'w컨셉', '이마트24', '나이스마트', '코스트코'
+]);
+
+function normalizeRuleToken_(rawToken, category) {
+  const trimmed = String(rawToken || '').trim();
+  if (trimmed.length < 2) return '';
+  const low = trimmed.toLowerCase();
+  if (low === '투쌈') {
+    return category === '카페' ? '투썸플레이스' : '';
+  }
+  if (RULE_SKIP_SET_.has(low)) return '';
+  if (RULE_ALIAS_MAP_[low]) return RULE_ALIAS_MAP_[low];
+  return trimmed;
+}
+
+function syncRulesFromTxs_(minVisits, includeDefaults) {
+  ensureSheets_();
+  const threshold = Math.max(1, Number(minVisits) || 2);
+  const withDefaults = includeDefaults !== false;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const txSheet = ss.getSheetByName(SHEET_TX);
+  const rulesSheet = ss.getSheetByName(SHEET_RULES);
+
+  // 1) 기존 Rules 시트 읽기 (대소문자 무시, 기존 규칙은 덮어쓰지 않고 보존)
+  const existingRows = rulesSheet.getDataRange().getValues();
+  const existingByKey = {};
+  const existingEntries = [];
+  for (let i = 1; i < existingRows.length; i++) {
+    const kw = String(existingRows[i][0] || '').trim();
+    const cat = String(existingRows[i][1] || '').trim();
+    if (!kw || !cat) continue;
+    const low = kw.toLowerCase();
+    existingByKey[low] = cat;
+    existingEntries.push({ low, cat });
+  }
+
+  // 2) Transactions에서 괄호(...) 안의 단골 상호 추출 및 통계 집계
+  const txRows = txSheet.getDataRange().getValues();
+  const countsByKey = {};
+  const origDisplayByKey = {};
+  for (let i = 1; i < txRows.length; i++) {
+    const type = String(txRows[i][3] || 'expense').trim();
+    if (type !== 'expense') continue;
+    const merchant = String(txRows[i][5] || '').trim();
+    const category = String(txRows[i][6] || '').trim();
+    if (!merchant || !category || category === '기타') continue;
+
+    const parenMatches = merchant.match(/\(([^()]+)\)/g);
+    if (!parenMatches || parenMatches.length !== 1) continue;
+    const inner = parenMatches[0].slice(1, -1);
+    const parts = inner.split(/[_/,]+/);
+    for (let j = 0; j < parts.length; j++) {
+      const normalized = normalizeRuleToken_(parts[j], category);
+      if (!normalized || normalized.length < 2) continue;
+      if (/^\d+$/.test(normalized)) continue; // 순수 숫자 제외 (단, 4910 등 쇼핑몰은 예외 없이 숫자면 제외하거나 확인)
+      const low = normalized.toLowerCase();
+      if (!countsByKey[low]) {
+        countsByKey[low] = { total: 0, cats: {} };
+        origDisplayByKey[low] = {};
+      }
+      countsByKey[low].total += 1;
+      countsByKey[low].cats[category] = (countsByKey[low].cats[category] || 0) + 1;
+      origDisplayByKey[low][normalized] = (origDisplayByKey[low][normalized] || 0) + 1;
+    }
+  }
+
+  // 3) 기본 분류 규칙 먼저 준비 (중복되지 않는 항목만)
+  const nowStr = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+  const activeEntries = existingEntries.slice();
+  const activeByKey = Object.assign({}, existingByKey);
+  const rowsToAdd = [];
+  let addedDefaults = 0;
+  let addedExtracted = 0;
+  let skippedDuplicates = 0;
+
+  if (withDefaults) {
+    for (let i = 0; i < DEFAULT_BASE_RULES_.length; i++) {
+      const kw = DEFAULT_BASE_RULES_[i][0];
+      const cat = DEFAULT_BASE_RULES_[i][1];
+      const low = kw.toLowerCase();
+      if (activeByKey[low]) {
+        skippedDuplicates += 1;
+        continue;
+      }
+      activeByKey[low] = cat;
+      activeEntries.push({ low, cat });
+      rowsToAdd.push([kw, cat, nowStr]);
+      addedDefaults += 1;
+    }
+  }
+
+  // 4) 추출된 상호 중 조건(방문 >= threshold && 주 카테고리 비중 >= 75%) 통과 후보 수집
+  const candidates = [];
+  Object.keys(countsByKey).forEach(low => {
+    const info = countsByKey[low];
+    if (info.total < threshold) return;
+    let topCat = '';
+    let topCount = 0;
+    Object.keys(info.cats).forEach(c => {
+      if (info.cats[c] > topCount) {
+        topCount = info.cats[c];
+        topCat = c;
+      }
+    });
+    if (!topCat || topCount / info.total < 0.75) return;
+
+    // 가장 많이 등장한 표기 선택 (예: BHC vs bhc)
+    let bestDisplay = low;
+    let bestDispCount = 0;
+    Object.keys(origDisplayByKey[low]).forEach(d => {
+      if (origDisplayByKey[low][d] > bestDispCount) {
+        bestDispCount = origDisplayByKey[low][d];
+        bestDisplay = d;
+      }
+    });
+    candidates.push({ low, display: bestDisplay, cat: topCat, total: info.total });
+  });
+
+  // 짧은 키워드 우선 정렬 → 이미 같은 카테고리의 더 짧은 키워드가 포함(커버)하면 긴 중복 키워드 건너뜀
+  candidates.sort((a, b) => a.low.length - b.low.length || b.total - a.total);
+  const selectedExtracted = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const cand = candidates[i];
+    if (activeByKey[cand.low]) {
+      skippedDuplicates += 1;
+      continue;
+    }
+    const coveredByShorter = activeEntries.some(
+      e => e.cat === cand.cat && e.low.length >= 2 && cand.low.includes(e.low)
+    );
+    if (coveredByShorter) {
+      skippedDuplicates += 1;
+      continue;
+    }
+    activeByKey[cand.low] = cand.cat;
+    activeEntries.push({ low: cand.low, cat: cand.cat });
+    selectedExtracted.push(cand);
+  }
+
+  // 추출된 단골 가게들은 방문 횟수 내림차순으로 정렬해서 시트에 보기 좋게 추가
+  selectedExtracted.sort((a, b) => b.total - a.total);
+  selectedExtracted.forEach(c => {
+    rowsToAdd.push([c.display, c.cat, nowStr]);
+    addedExtracted += 1;
+  });
+
+  if (rowsToAdd.length > 0) {
+    const startRow = rulesSheet.getLastRow() + 1;
+    rulesSheet.getRange(startRow, 1, rowsToAdd.length, 3).setValues(rowsToAdd);
+  }
+
+  return {
+    ok: true,
+    added: rowsToAdd.length,
+    addedDefaults,
+    addedExtracted,
+    skippedDuplicates,
+    totalRules: existingEntries.length + rowsToAdd.length
+  };
 }
 
 function isAdText(text) {
