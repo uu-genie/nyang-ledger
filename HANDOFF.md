@@ -13,7 +13,7 @@
 
 ## 2. 현재 운영 중인 백엔드 & 구글 시트 정보
 - **현재 연결된 Google Apps Script 웹 앱 URL:**
-  `https://script.google.com/macros/s/AKfycbwbdCsZjVf6fAByeAox3QvDR-hirjI9UNFcPleDLkZJn92g8KZHIJrZBEdyxY8kmL4I/exec`
+  `https://script.google.com/macros/s/AKfycbwbdCsZjVf6fAByeAox3QvDR-hirjl9UNFcPIeDLkZJn92g8KZHIJrZBEdyxY8kmL4I/exec`
 - **Apps Script 파일 구성:** `Code.gs` (최신 v4 반영), `Index.html` (대문자 `I` 필수)
 - **Google Sheets 탭 구조:**
   - `Transactions`: `['id', 'date', 'time', 'type', 'amount', 'merchant', 'category', 'method', 'source', 'memo']`

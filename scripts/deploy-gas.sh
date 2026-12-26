@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-DEFAULT_DEPLOYMENT_ID="AKfycbwbdCsZjVf6fAByeAox3QvDR-hirjI9UNFcPleDLkZJn92g8KZHIJrZBEdyxY8kmL4I"
+DEFAULT_DEPLOYMENT_ID="AKfycbwbdCsZjVf6fAByeAox3QvDR-hirjl9UNFcPIeDLkZJn92g8KZHIJrZBEdyxY8kmL4I"
 DEPLOYMENT_ID="${1:-${GAS_DEPLOYMENT_ID:-}}"
 DESCRIPTION="${2:-Update parser & backend ($(date '+%Y-%m-%d %H:%M'))}"
 
