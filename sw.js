@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nyang-ledger-v7';
+const CACHE_NAME = 'nyang-ledger-v8';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -6,7 +6,13 @@ const STATIC_ASSETS = [
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './cats/hero.jpg'
+  './cats/hero.jpg',
+  './cats/culture.jpg',
+  './cats/daily.jpg',
+  './cats/gift.jpg',
+  './cats/utility.jpg',
+  './cats/beauty.jpg',
+  './cats/education.jpg'
 ];
 
 self.addEventListener('install', (event) => {

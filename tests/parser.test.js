@@ -355,3 +355,41 @@ test('비밀번호 5회 오입력 시 브루트포스 방어 잠금이 작동한
   assert.equal(blocked.ok, false);
   assert.equal(blocked.rateLimited, true);
 });
+
+test('importTxs_ 덮어쓰기 모드(updateExisting)가 기존 잘못 들어간 월급 지출을 수입으로 일괄 수정한다', () => {
+  const gas = loadGasRuntime();
+  const sheet = gas.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Transactions');
+  // 예전 v6 가져오기에서 잘못 들어간 월급(지출/가져온 내역/기타) 및 문화생활(기타) 행 시뮬레이션
+  sheet.appendRow(['tx_imp_old_1', '2026-12-01', '00:00', 'expense', 3000000, '가져온 내역', '기타', '현금', 'import', '']);
+  sheet.appendRow(['tx_imp_old_2', '2026-12-19', '00:00', 'expense', 50000, '모임(수산시장)', '기타', '현금', 'import', '']);
+
+  const res = gas.importTxs_([
+    { date: '2026-12-01', time: '00:00', type: 'income', amount: 3000000, merchant: '월급', category: '급여·수입', method: '현금', source: 'import', memo: '' },
+    { date: '2026-12-19', time: '00:00', type: 'expense', amount: 50000, merchant: '모임(수산시장)', category: '문화생활', method: '현금', source: 'import', memo: '' }
+  ], false, false, true);
+
+  assert.equal(res.ok, true);
+  assert.equal(res.updated, 2);
+  assert.equal(res.added, 0);
+  assert.equal(res.transactions.length, 2);
+  const salary = res.transactions.find(t => t.date === '2026-12-01');
+  assert.equal(salary.type, 'income');
+  assert.equal(salary.merchant, '월급');
+  assert.equal(salary.category, '급여·수입');
+  const culture = res.transactions.find(t => t.date === '2026-12-19');
+  assert.equal(culture.category, '문화생활');
+});
+
+test('결제수단 목록 저장 및 조회(setPaymentMethods)가 정상 동작한다', () => {
+  const gas = loadGasRuntime();
+  gas.apiCall({ action: 'setupSecret', newSecret: 'pw1234' });
+  const saved = gas.apiCall({
+    action: 'setPaymentMethods',
+    secret: 'pw1234',
+    paymentMethods: ['신한카드', '국민카드', '롯데카드', '현금', '신한카드']
+  });
+  assert.equal(saved.ok, true);
+  assert.deepEqual(Array.from(saved.paymentMethods), ['신한카드', '국민카드', '롯데카드', '현금']);
+  const listRes = gas.apiCall({ action: 'list', secret: 'pw1234' });
+  assert.deepEqual(Array.from(listRes.paymentMethods), ['신한카드', '국민카드', '롯데카드', '현금']);
+});

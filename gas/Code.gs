@@ -271,10 +271,15 @@ function handleApiRequest_(body) {
       return { ok: true, budget: Number(req.budget) || 0 };
     }
 
+    if (action === 'setPaymentMethods') {
+      const saved = setPaymentMethods_(req.paymentMethods);
+      return { ok: true, paymentMethods: saved };
+    }
+
     if (action === 'import') {
       const list = Array.isArray(req.transactions) ? req.transactions : [];
       const skipDuplicates = req.skipDuplicates !== false;
-      return importTxs_(list, skipDuplicates, Boolean(req.skipReturnData));
+      return importTxs_(list, skipDuplicates, Boolean(req.skipReturnData), Boolean(req.updateExisting));
     }
 
     if (action === 'saveRecurring') {
@@ -335,7 +340,14 @@ function getAllData_(skipAutoRecurring) {
   }
   transactions.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
   const sheetUrl = typeof ss.getUrl === 'function' ? ss.getUrl() : '';
-  return { ok: true, budget: getBudget_(), sheetUrl, transactions, recurring: getRecurringList_() };
+  return {
+    ok: true,
+    budget: getBudget_(),
+    sheetUrl,
+    transactions,
+    recurring: getRecurringList_(),
+    paymentMethods: getPaymentMethods_()
+  };
 }
 
 function getRecurringList_() {
@@ -508,7 +520,7 @@ function applyRecurringForMonth_(year, month, forceAll, onlyRuleId) {
   return rowsToWrite.length;
 }
 
-function importTxs_(list, skipDuplicates, skipReturnData) {
+function importTxs_(list, skipDuplicates, skipReturnData, updateExisting) {
   ensureSheets_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(SHEET_TX);
@@ -532,9 +544,13 @@ function importTxs_(list, skipDuplicates, skipReturnData) {
     return '';
   };
 
+  const txRows = (skipDuplicates || updateExisting) ? sheet.getDataRange().getValues() : [];
   const seenKeys = new Set();
-  if (skipDuplicates) {
-    const txRows = sheet.getDataRange().getValues();
+  const exactQueue = new Map();
+  const looseImportQueue = new Map();
+  const usedRowIdx = new Set();
+
+  if (skipDuplicates || updateExisting) {
     for (let i = 1; i < txRows.length; i++) {
       const r = txRows[i];
       if (!r[0] && !r[1] && !r[4] && !r[5]) continue;
@@ -542,15 +558,38 @@ function importTxs_(list, skipDuplicates, skipReturnData) {
       const tp = String(r[3] || 'expense');
       const amt = Math.round(Number(r[4]) || 0);
       const pref = String(r[5] || '').trim().slice(0, 3);
-      seenKeys.add(`${d}|${amt}|${tp}|${pref}`);
+      const exactKey = `${d}|${amt}|${tp}|${pref}`;
+      seenKeys.add(exactKey);
+      if (updateExisting) {
+        if (!exactQueue.has(exactKey)) exactQueue.set(exactKey, []);
+        exactQueue.get(exactKey).push(i);
+        const src = String(r[8] || '').trim();
+        if (src === 'import' || src === '') {
+          const looseKey = `${d}|${amt}`;
+          if (!looseImportQueue.has(looseKey)) looseImportQueue.set(looseKey, []);
+          looseImportQueue.get(looseKey).push(i);
+        }
+      }
     }
   }
+
+  const popUnused = (map, key) => {
+    const arr = map.get(key);
+    if (!arr) return -1;
+    while (arr.length > 0) {
+      const idx = arr.shift();
+      if (!usedRowIdx.has(idx)) return idx;
+    }
+    return -1;
+  };
 
   const now = new Date();
   const baseTs = now.getTime();
   const todayDate = Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd');
   const rowsToWrite = [];
   let skipped = 0;
+  let updated = 0;
+  let dirtyExisting = false;
 
   for (let i = 0; i < list.length; i++) {
     const raw = list[i] || {};
@@ -559,11 +598,15 @@ function importTxs_(list, skipDuplicates, skipReturnData) {
       skipped++;
       continue;
     }
-    const type = ['expense', 'income', 'refund'].includes(raw.type) ? raw.type : 'expense';
     const date = String(raw.date || todayDate).trim() || todayDate;
     const time = formatTimeValue(raw.time || '') || '00:00';
     const merchant = String(raw.merchant || '결제 내역').trim().slice(0, 40) || '결제 내역';
     let category = String(raw.category || '').trim();
+    let type = ['expense', 'income', 'refund'].includes(raw.type) ? raw.type : 'expense';
+    if (category === '급여·수입' || /^(월급|급여)$/.test(merchant)) {
+      type = 'income';
+      category = '급여·수입';
+    }
     if (!category || category === '기타') {
       const ruleCat = matchRule(merchant);
       if (ruleCat) category = ruleCat;
@@ -574,7 +617,24 @@ function importTxs_(list, skipDuplicates, skipReturnData) {
     const memo = String(raw.memo || '').trim();
 
     const dedupKey = `${date}|${amount}|${type}|${merchant.slice(0, 3)}`;
-    if (skipDuplicates && seenKeys.has(dedupKey)) {
+
+    if (updateExisting) {
+      let matchIdx = popUnused(exactQueue, dedupKey);
+      if (matchIdx < 0) {
+        matchIdx = popUnused(looseImportQueue, `${date}|${amount}`);
+      }
+      if (matchIdx >= 1) {
+        usedRowIdx.add(matchIdx);
+        const existingRow = txRows[matchIdx];
+        const keepId = String(existingRow[0] || '').trim() || ('tx_imp_' + baseTs + '_' + i);
+        const keepTime = formatTimeValue(existingRow[2]) || time;
+        const keepMemo = memo || String(existingRow[9] || '').trim();
+        txRows[matchIdx] = [keepId, date, keepTime, type, amount, merchant, category, method, source, keepMemo];
+        dirtyExisting = true;
+        updated++;
+        continue;
+      }
+    } else if (skipDuplicates && seenKeys.has(dedupKey)) {
       skipped++;
       continue;
     }
@@ -582,6 +642,10 @@ function importTxs_(list, skipDuplicates, skipReturnData) {
 
     const id = raw.id || ('tx_imp_' + baseTs + '_' + i);
     rowsToWrite.push([id, date, time, type, amount, merchant, category, method, source, memo]);
+  }
+
+  if (dirtyExisting && txRows.length > 1) {
+    sheet.getRange(2, 1, txRows.length - 1, 10).setValues(txRows.slice(1));
   }
 
   if (rowsToWrite.length > 0) {
@@ -593,6 +657,7 @@ function importTxs_(list, skipDuplicates, skipReturnData) {
     return {
       ok: true,
       added: rowsToWrite.length,
+      updated,
       skipped
     };
   }
@@ -601,11 +666,13 @@ function importTxs_(list, skipDuplicates, skipReturnData) {
   return {
     ok: true,
     added: rowsToWrite.length,
+    updated,
     skipped,
     budget: latest.budget,
     sheetUrl: latest.sheetUrl,
     transactions: latest.transactions,
-    recurring: latest.recurring
+    recurring: latest.recurring,
+    paymentMethods: latest.paymentMethods
   };
 }
 
@@ -687,6 +754,52 @@ function setBudget_(val) {
   }
   sheet.appendRow(['budget', val]);
   return true;
+}
+
+const DEFAULT_PAYMENT_METHODS_ = ['신한카드', '국민카드', '롯데카드', '현금', '행복페이', '새마을금고', '체크카드', '자동이체'];
+
+function getPaymentMethods_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS);
+  if (!sheet) return DEFAULT_PAYMENT_METHODS_.slice();
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === 'paymentMethods') {
+      try {
+        const parsed = JSON.parse(String(rows[i][1] || '[]'));
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map(v => String(v || '').trim()).filter(Boolean);
+        }
+      } catch (e) {}
+    }
+  }
+  return DEFAULT_PAYMENT_METHODS_.slice();
+}
+
+function setPaymentMethods_(list) {
+  ensureSheets_();
+  const clean = [];
+  const seen = new Set();
+  const arr = Array.isArray(list) ? list : [];
+  for (let i = 0; i < arr.length; i++) {
+    const item = String(arr[i] || '').trim().slice(0, 24);
+    if (item && !seen.has(item)) {
+      seen.add(item);
+      clean.push(item);
+      if (clean.length >= 30) break;
+    }
+  }
+  const finalList = clean.length > 0 ? clean : DEFAULT_PAYMENT_METHODS_.slice();
+  const serialized = JSON.stringify(finalList);
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS);
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === 'paymentMethods') {
+      sheet.getRange(i + 1, 2).setValue(serialized);
+      return finalList;
+    }
+  }
+  sheet.appendRow(['paymentMethods', serialized]);
+  return finalList;
 }
 
 function saveRule_(merchant, category) {
@@ -881,12 +994,18 @@ function parsePaymentTextServer_(raw, forcedSource) {
   if (!category) {
     if (type === 'income') category = '급여·수입';
     else if (/병원|약국|의원|치과|내과|이비인후과|소아과|한의원|피부과|안과|정형외과/.test(merchant)) category = '병원·의료';
-    else if (/스타벅스|투썸|메가커피|컴포즈|카페|이디야|폴바셋|빽다방|할리스|공차|커피|베이커리|빵집/.test(merchant)) category = '카페';
+    else if (/스타벅스|투썸|메가커피|컴포즈|카페|이디야|폴바셋|빽다방|할리스|공차|커피|베이커리|빵집|디저트/.test(merchant)) category = '카페';
     else if (/배달의민족|요기요|쿠팡이츠|식당|김밥|국밥|치킨|피자|온기정|횟집|분식|버거|맥도날드|롯데리아|버거킹|서브웨이|고기|삼겹|초밥|라멘|짜장|짬뽕|한식|중식|일식|양식/.test(merchant)) category = '식비';
     else if (/GS25|CU|세븐일레븐|이마트|홈플러스|롯데마트|마트|편의점/.test(merchant)) category = '편의점·마트';
     else if (/교통|지하철|버스|택시|카카오T|KTX|코레일|주유소|주차장|하이패스/.test(merchant)) category = '교통';
-    else if (/쿠팡|무신사|올리브영|네이버쇼핑|다이소|유니클로|자라|백화점/.test(merchant)) category = '쇼핑';
-    else if (/넷플릭스|유튜브|SKT|KT|LG U\+|통신|멜론|스포티파이|구독/.test(merchant)) category = '구독·통신';
+    else if (/미용|헤어|네일|피부관리|바버샵|이발|살롱/.test(merchant)) category = '미용';
+    else if (/메가박스|CGV|롯데시네마|영화|공연|전시|티켓|인터파크|볼링|노래방|오락|헬스|필라테스/.test(merchant)) category = '문화생활';
+    else if (/다이소|생활용품|세제|생필품|고양이간식|펫샵|반려/.test(merchant)) category = '생필품';
+    else if (/축의금|부의금|경조사|선물|꽃집|플라워/.test(merchant)) category = '선물·경조사';
+    else if (/전기요금|수도요금|가스요금|관리비|공과금|주민세|재산세|자동차세|국세|지방세|보험/.test(merchant)) category = '공과금';
+    else if (/학원|강의|서점|교보문고|알라딘|예스24|교육|수강/.test(merchant)) category = '교육';
+    else if (/쿠팡|무신사|올리브영|네이버쇼핑|유니클로|자라|백화점/.test(merchant)) category = '쇼핑';
+    else if (/넷플릭스|유튜브|SKT|KT|LG U\+|통신|멜론|스포티파이|구독|제미나이|우주패스/.test(merchant)) category = '구독·통신';
     else category = '기타';
   }
 
