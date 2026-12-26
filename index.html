@@ -127,6 +127,12 @@
       border: 1.5px solid rgba(139, 98, 70, 0.12);
       background: #FFF9F0;
     }
+    .cal-cell {
+      min-height: 52px;
+      border-radius: 14px;
+      transition: background-color 0.14s ease, transform 0.1s ease;
+    }
+    .cal-cell:active { transform: scale(0.94); }
   </style>
 </head>
 <body>
@@ -248,8 +254,9 @@
 
       <!-- HISTORY VIEW -->
       <section id="view-history" class="hidden space-y-3 fade-up">
-        <div class="card p-3.5 space-y-3">
-          <div class="flex items-center justify-between">
+        <!-- Monthly Calendar Card -->
+        <div class="card p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1">
               <button id="histPrevMonth" type="button" class="p-1 rounded-full hover:bg-[#FFEDE2] text-[#8C7263]" aria-label="이전 달">
                 <i data-lucide="chevron-left" class="w-4 h-4"></i>
@@ -259,11 +266,48 @@
                 <i data-lucide="chevron-right" class="w-4 h-4"></i>
               </button>
             </div>
-            <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#6E5446] bg-[#FFF0E4] px-2.5 py-1.5 rounded-xl active:scale-95 transition">
-              <i data-lucide="download" class="w-3.5 h-3.5"></i>
-              CSV
-            </button>
+            <div class="flex items-center gap-1.5">
+              <button id="histTodayBtn" type="button" class="text-[11px] font-bold text-[#D97040] bg-[#FFEDE2] px-2.5 py-1.5 rounded-xl active:scale-95 transition">오늘</button>
+              <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#6E5446] bg-[#FFF0E4] px-2.5 py-1.5 rounded-xl active:scale-95 transition">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                CSV
+              </button>
+            </div>
           </div>
+
+          <div class="flex items-center justify-between text-[11.5px] bg-[#FFF8F1] rounded-2xl px-3 py-2 border border-[#F4E8DC]">
+            <div class="flex items-center gap-3">
+              <span class="text-[#8C7263]">지출 <strong id="calMonthExpense" class="text-[#D97040] num">0원</strong></span>
+              <span class="text-[#8C7263]">수입 <strong id="calMonthIncome" class="text-[#459A6E] num">0원</strong></span>
+            </div>
+            <span class="text-[10.5px] text-[#A48B7C] font-semibold">날짜 탭해서 보기</span>
+          </div>
+
+          <div class="grid grid-cols-7 text-center text-[11px] font-bold pt-0.5">
+            <span class="text-[#D96B52]">일</span>
+            <span class="text-[#8C7263]">월</span>
+            <span class="text-[#8C7263]">화</span>
+            <span class="text-[#8C7263]">수</span>
+            <span class="text-[#8C7263]">목</span>
+            <span class="text-[#8C7263]">금</span>
+            <span class="text-[#5D8FB8]">토</span>
+          </div>
+          <div id="historyCalendarGrid" class="grid grid-cols-7 gap-1"></div>
+
+          <div id="selectedDateBar" class="hidden flex items-center justify-between gap-2 pt-2 border-t border-[#F4E8DC]">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-[#EE8959] shrink-0"></span>
+              <span id="selectedDateLabel" class="text-[12.5px] font-extrabold text-[#3D2C24] truncate"></span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="addForSelectedDateBtn" type="button" class="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-[#4E392E] text-[#FFFBF6] active:scale-95 transition">+ 추가</button>
+              <button id="clearSelectedDateBtn" type="button" class="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-[#F6EBE0] text-[#6E5446] active:scale-95 transition">월 전체</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Search & Filters -->
+        <div class="card p-3.5 space-y-2.5">
           <div class="relative">
             <i data-lucide="search" class="w-4 h-4 text-[#A48B7C] absolute left-3 top-1/2 -translate-y-1/2"></i>
             <input id="searchInput" type="text" placeholder="가맹점, 카드, 카테고리 검색..." class="w-full pl-9 pr-3 py-2 text-[13px] bg-[#FFF7EE] rounded-2xl border border-[#F0E3D6] focus:border-[#EE8959] focus:bg-white outline-none transition" />
@@ -711,6 +755,7 @@
       transactions: getSeedData(),
       histType: 'all',
       histSource: 'all',
+      selectedDate: null,
       search: '',
       editingId: null,
       modalType: 'expense',
@@ -1037,8 +1082,116 @@
       });
     }
 
+    function fmtCompactKRW(n) {
+      const val = Math.round(Number(n) || 0);
+      if (val >= 1000000) return `${Math.round(val / 10000)}만`;
+      if (val >= 10000) {
+        const man = Math.round(val / 1000) / 10;
+        return `${Number.isInteger(man) ? man : man.toFixed(1)}만`;
+      }
+      return val.toLocaleString('ko-KR');
+    }
+
+    function renderHistoryCalendar(filteredMonthList) {
+      const gridEl = document.getElementById('historyCalendarGrid');
+      if (!gridEl) return;
+
+      const { expense: monthExp, income: monthInc } = computeTotals(filteredMonthList);
+      const expEl = document.getElementById('calMonthExpense');
+      const incEl = document.getElementById('calMonthIncome');
+      if (expEl) expEl.textContent = fmtKRW(monthExp);
+      if (incEl) incEl.textContent = fmtKRW(monthInc);
+
+      const dayStats = {};
+      for (const t of filteredMonthList) {
+        const d = t.date;
+        if (!d) continue;
+        if (!dayStats[d]) dayStats[d] = { expense: 0, income: 0, refund: 0, count: 0 };
+        const amt = Number(t.amount) || 0;
+        if (t.type === 'expense') dayStats[d].expense += amt;
+        else if (t.type === 'income') dayStats[d].income += amt;
+        else if (t.type === 'refund') {
+          dayStats[d].refund += amt;
+          dayStats[d].expense = Math.max(0, dayStats[d].expense - amt);
+        }
+        dayStats[d].count += 1;
+      }
+
+      const year = state.year;
+      const month = state.month;
+      const firstDow = new Date(year, month - 1, 1).getDay();
+      const daysInMonth = new Date(year, month, 0).getDate();
+      const todayIso = getTodayDateStr();
+      const prefix = getMonthPrefix();
+
+      let html = '';
+      for (let i = 0; i < firstDow; i++) {
+        html += '<div class="cal-cell"></div>';
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const iso = `${prefix}-${String(day).padStart(2, '0')}`;
+        const dow = (firstDow + day - 1) % 7;
+        const info = dayStats[iso];
+        const isSelected = state.selectedDate === iso;
+        const isToday = todayIso === iso;
+
+        let cellBg = 'bg-[#FFFDF9] hover:bg-[#FFF3E8] border border-transparent';
+        if (isSelected) {
+          cellBg = 'bg-[#4E392E] text-[#FFFBF6] shadow-sm border border-[#4E392E]';
+        } else if (isToday) {
+          cellBg = 'bg-[#FFF1E5] border border-[#EE8959]/70';
+        } else if (info) {
+          cellBg = 'bg-[#FFF9F2] hover:bg-[#FFEDE2] border border-[#F3E5D6]';
+        }
+
+        let dayColor = 'text-[#3D2C24]';
+        if (isSelected) dayColor = 'text-[#FFFBF6]';
+        else if (dow === 0) dayColor = 'text-[#D96B52]';
+        else if (dow === 6) dayColor = 'text-[#5D8FB8]';
+
+        let linesHtml = '';
+        if (info) {
+          if (info.expense > 0) {
+            linesHtml += `<span class="text-[8.5px] leading-tight font-extrabold num truncate w-full ${isSelected ? 'text-[#FFD5B8]' : 'text-[#D97040]'}">-${fmtCompactKRW(info.expense)}</span>`;
+          }
+          if (info.income > 0) {
+            linesHtml += `<span class="text-[8.5px] leading-tight font-extrabold num truncate w-full ${isSelected ? 'text-[#A8ECC3]' : 'text-[#459A6E]'}">+${fmtCompactKRW(info.income)}</span>`;
+          }
+          if (info.expense === 0 && info.income === 0 && info.refund > 0) {
+            linesHtml += `<span class="text-[8.5px] leading-tight font-extrabold num truncate w-full ${isSelected ? 'text-[#BFE0FF]' : 'text-[#5D8FB8]'}">+${fmtCompactKRW(info.refund)}</span>`;
+          }
+        }
+
+        html += `
+          <button type="button" data-cal-date="${iso}" class="cal-cell p-1 flex flex-col items-center justify-start gap-0.5 text-center ${cellBg}">
+            <span class="text-[11.5px] font-bold leading-none mt-0.5 ${dayColor}">${day}</span>
+            <div class="w-full flex flex-col items-center mt-0.5 overflow-hidden">${linesHtml}</div>
+          </button>
+        `;
+      }
+
+      gridEl.innerHTML = html;
+
+      const bar = document.getElementById('selectedDateBar');
+      const lbl = document.getElementById('selectedDateLabel');
+      if (bar && lbl) {
+        if (state.selectedDate) {
+          const cnt = dayStats[state.selectedDate] ? dayStats[state.selectedDate].count : 0;
+          lbl.textContent = `${formatKoreanDate(state.selectedDate)} · ${cnt}건`;
+          bar.classList.remove('hidden');
+        } else {
+          bar.classList.add('hidden');
+        }
+      }
+    }
+
     function renderHistory() {
       document.getElementById('histMonthLabel').textContent = getMonthLabel();
+      if (state.selectedDate && !state.selectedDate.startsWith(getMonthPrefix())) {
+        state.selectedDate = null;
+      }
+
       let list = getMonthTransactions();
       if (state.histType !== 'all') list = list.filter(t => t.type === state.histType);
       if (state.histSource !== 'all') list = list.filter(t => (t.source || 'manual') === state.histSource);
@@ -1052,8 +1205,14 @@
         );
       }
 
+      renderHistoryCalendar(list);
+
+      const displayList = state.selectedDate
+        ? list.filter(t => t.date === state.selectedDate)
+        : list;
+
       const grouped = {};
-      for (const t of list) {
+      for (const t of displayList) {
         if (!grouped[t.date]) grouped[t.date] = [];
         grouped[t.date].push(t);
       }
@@ -1061,7 +1220,18 @@
       const dates = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
       const container = document.getElementById('groupedTxList');
       if (!dates.length) {
-        container.innerHTML = '<div class="card p-10 text-center text-[13px] text-[#8C7263]">조건에 맞는 내역이 없어요.</div>';
+        if (state.selectedDate) {
+          container.innerHTML = `
+            <div class="card p-7 text-center space-y-3">
+              <div class="text-[13px] font-bold text-[#8C7263]">${formatKoreanDate(state.selectedDate)} 기록이 아직 없어요 🐾</div>
+              <button type="button" data-empty-add-date="${state.selectedDate}" class="empty-add-date-btn inline-flex items-center gap-1 px-4 py-2 rounded-2xl bg-[#4E392E] text-[#FFFBF6] text-[12px] font-bold active:scale-95 transition">
+                + 이 날짜에 내역 추가
+              </button>
+            </div>
+          `;
+        } else {
+          container.innerHTML = '<div class="card p-10 text-center text-[13px] text-[#8C7263]">조건에 맞는 내역이 없어요.</div>';
+        }
         return;
       }
 
@@ -1308,20 +1478,22 @@
       state.month += delta;
       if (state.month < 1) { state.month = 12; state.year -= 1; }
       if (state.month > 12) { state.month = 1; state.year += 1; }
+      state.selectedDate = null;
       renderAll();
     }
 
-    function openTxModal(tx = null) {
+    function openTxModal(tx = null, presetDate = null) {
       state.editingId = tx ? tx.id : null;
       state.modalType = tx ? tx.type : 'expense';
       const cat = tx ? (tx.category === '생활·의료' ? '병원·의료' : tx.category) : '식비';
+      const defaultDate = presetDate || (state.activeTab === 'history' && state.selectedDate ? state.selectedDate : getTodayDateStr());
       document.getElementById('txModalTitle').textContent = tx ? '내역 수정' : '내역 직접 추가';
       document.getElementById('mAmount').value = tx ? tx.amount : '';
       document.getElementById('mMerchant').value = tx ? tx.merchant : '';
       document.getElementById('mCategory').value = cat;
       document.getElementById('modalCatImg').src = getCatImg(cat);
       document.getElementById('mMethod').value = tx ? tx.method : '신한카드';
-      document.getElementById('mDate').value = tx ? tx.date : getTodayDateStr();
+      document.getElementById('mDate').value = tx ? tx.date : defaultDate;
       document.getElementById('mMemo').value = tx ? (tx.memo || '') : '';
       document.getElementById('deleteTxBtn').classList.toggle('hidden', !tx);
       syncModalTypeButtons();
@@ -1390,6 +1562,29 @@
       document.getElementById('nextMonthBtn').addEventListener('click', () => shiftMonth(1));
       document.getElementById('histPrevMonth').addEventListener('click', () => shiftMonth(-1));
       document.getElementById('histNextMonth').addEventListener('click', () => shiftMonth(1));
+      document.getElementById('histTodayBtn')?.addEventListener('click', () => {
+        const today = new Date();
+        state.year = today.getFullYear();
+        state.month = today.getMonth() + 1;
+        state.selectedDate = getTodayDateStr();
+        renderAll();
+      });
+      document.getElementById('clearSelectedDateBtn')?.addEventListener('click', () => {
+        state.selectedDate = null;
+        renderHistory();
+        if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById('addForSelectedDateBtn')?.addEventListener('click', () => {
+        openTxModal(null, state.selectedDate);
+      });
+      document.getElementById('historyCalendarGrid')?.addEventListener('click', (e) => {
+        const cell = e.target.closest('[data-cal-date]');
+        if (!cell) return;
+        const iso = cell.dataset.calDate;
+        state.selectedDate = state.selectedDate === iso ? null : iso;
+        renderHistory();
+        if (window.lucide) lucide.createIcons();
+      });
       document.getElementById('goAutoBanner').addEventListener('click', () => switchTab('auto'));
       document.getElementById('goStatsLink').addEventListener('click', () => switchTab('stats'));
       document.getElementById('goHistoryLink').addEventListener('click', () => switchTab('history'));
@@ -1416,6 +1611,11 @@
       });
 
       document.getElementById('mainContent').addEventListener('click', (e) => {
+        const addDateBtn = e.target.closest('.empty-add-date-btn');
+        if (addDateBtn) {
+          openTxModal(null, addDateBtn.dataset.emptyAddDate);
+          return;
+        }
         const row = e.target.closest('.tx-row');
         if (!row) return;
         const tx = state.transactions.find(item => item.id === row.dataset.txId);

@@ -153,3 +153,51 @@ test('Rules 시트 단골 가맹점 카테고리가 우선 적용된다', () => 
   assert.equal(parsed.merchant, '우리동네반찬');
   assert.equal(parsed.category, '식비');
 });
+
+test('신한온누리 잠금화면 OCR에서 가맹점 끝 말줄임표(...)를 제거한다', () => {
+  const gas = loadGasRuntime();
+  const raw = `SKT
+LTE 70
+12월 26일 (토)
+11:45
+디지털온누리
+지금
+[디지털온누리상품권]
+유유진님, 동네짬뽕에서 20,500원이 결제되었습니다.
+신한카드
+지금
+[신한온누리(2097)승인] 유*진
+- 승인금액: 20,500원
+- 승인일자: 12/26 11:45
+- 가맹점명: 동네짬뽕...`;
+  const parsed = gas.parsePaymentTextServer(raw, 'ocr');
+  assert.equal(parsed.type, 'expense');
+  assert.equal(parsed.amount, 20500);
+  assert.equal(parsed.merchant, '동네짬뽕');
+  assert.equal(parsed.category, '식비');
+  assert.equal(parsed.method, '신한카드');
+});
+
+test('iM뱅크 잠금화면 출금 OCR에서 LTE 74를 건너뛰고 토스 유유진을 인식한다', () => {
+  const gas = loadGasRuntime();
+  const raw = `SKT
+LTE 74
+12월 26일 (토)
+11:13
+-6
+-8 -3
+없음
+끔
+출금 20,000원
+지금
+iM Bank
+iM뱅크 12/26 11:13 | 24613**9814
+출금 20,000 | 잔액 28,545
+토스 유유진`;
+  const parsed = gas.parsePaymentTextServer(raw, 'ocr');
+  assert.equal(parsed.type, 'expense');
+  assert.equal(parsed.amount, 20000);
+  assert.equal(parsed.merchant, '토스 유유진');
+  assert.equal(parsed.method, 'iM뱅크');
+  assert.equal(parsed.time, '11:13');
+});

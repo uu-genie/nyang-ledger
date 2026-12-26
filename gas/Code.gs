@@ -338,6 +338,7 @@ function parsePaymentTextServer(raw, forcedSource) {
     if (/^[-•·*]?\s*(승인금액|결제금액|이용금액|거래금액|출금금액|입금금액|승인일시|결제일시|이용일시|거래일시|승인번호|카드번호|누적금액|이용카드|결제수단|할부|일시불)\s*[:：]?$/.test(s)) return true;
     if (/^(SKT|KT|LG\s*U\+|LGU\+|LTE|5G|3G|Wi-?Fi|지금|방금|\d+분\s*전|없음|끔|켬|알림|오늘|어제|iM\s*Bank)$/i.test(s)) return true;
     if (/^(SKT|KT|LG\s*U\+|LGU\+)\b/i.test(s) && /(LTE|5G|3G|\d{1,3}%?$)/i.test(s)) return true;
+    if (/^(LTE|5G|3G|Wi-?Fi)\s+\d{1,3}%?$/i.test(s)) return true;
     if (/^[-+]?\d+(\s+[-+]?\d+)*$/.test(s)) return true;
     if (/^\d+%$/.test(s)) return true;
     if (/^\d{1,2}월\s*\d{1,2}일(\s*\([월화수목금토일]\))?$/.test(s)) return true;
@@ -386,7 +387,7 @@ function parsePaymentTextServer(raw, forcedSource) {
     }
   }
   if (!merchant && amountLineIdx >= 0) {
-    for (let i = amountLineIdx + 1; i <= Math.min(lines.length - 1, amountLineIdx + 4); i++) {
+    for (let i = amountLineIdx + 1; i <= Math.min(lines.length - 1, amountLineIdx + 6); i++) {
       if (!isNoise(lines[i])) {
         merchant = lines[i];
         break;
@@ -398,7 +399,7 @@ function parsePaymentTextServer(raw, forcedSource) {
     if (cand) merchant = cand;
   }
   if (!merchant) merchant = '결제 내역';
-  merchant = merchant.slice(0, 30);
+  merchant = merchant.replace(/(\.{2,}|…)+$/g, '').trim().slice(0, 30) || '결제 내역';
 
   let category = findRuleCategory(merchant);
   if (!category) {
