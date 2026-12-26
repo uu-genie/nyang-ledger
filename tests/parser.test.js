@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -14,6 +15,8 @@ function loadGasRuntime(rulesRows = []) {
     Rules: [['merchantKeyword', 'category', 'updatedAt'], ...rulesRows],
     Recurring: [['id', 'dayOfMonth', 'type', 'amount', 'merchant', 'category', 'method', 'memo', 'active', 'lastApplied']]
   };
+  const propsStore = {};
+  const cacheStore = {};
 
   const makeSheet = (name) => ({
     getDataRange: () => ({
@@ -51,7 +54,29 @@ function loadGasRuntime(rulesRows = []) {
         }
       })
     },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => (Object.prototype.hasOwnProperty.call(propsStore, k) ? propsStore[k] : null),
+        setProperty: (k, v) => { propsStore[k] = String(v); },
+        setProperties: (obj) => { Object.keys(obj).forEach(k => { propsStore[k] = String(obj[k]); }); },
+        deleteProperty: (k) => { delete propsStore[k]; }
+      })
+    },
+    CacheService: {
+      getScriptCache: () => ({
+        get: (k) => (Object.prototype.hasOwnProperty.call(cacheStore, k) ? cacheStore[k] : null),
+        put: (k, v) => { cacheStore[k] = String(v); },
+        remove: (k) => { delete cacheStore[k]; }
+      })
+    },
     Utilities: {
+      DigestAlgorithm: { SHA_256: 'SHA_256' },
+      Charset: { UTF_8: 'UTF_8' },
+      getUuid: () => crypto.randomUUID(),
+      computeDigest: (_alg, str) => {
+        const buf = crypto.createHash('sha256').update(String(str), 'utf8').digest();
+        return Array.from(buf).map(b => (b > 127 ? b - 256 : b));
+      },
       formatDate: (date, _tz, fmt) => {
         const d = new Date(date);
         const yyyy = String(d.getFullYear());
@@ -76,7 +101,8 @@ function loadGasRuntime(rulesRows = []) {
     },
     HtmlService: {
       XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' }
-    }
+    },
+    __propsStore: propsStore
   };
 
   vm.createContext(sandbox);
@@ -99,7 +125,7 @@ test('신한카드 문자 승인 내역 파싱 (식비)', () => {
 12/25 12:34
 부산돼지국밥
 누적금액 450,000원`;
-  const parsed = gas.parsePaymentTextServer(raw, 'sms');
+  const parsed = gas.parsePaymentTextServer_(raw, 'sms');
   assert.equal(parsed.type, 'expense');
   assert.equal(parsed.amount, 11000);
   assert.equal(parsed.merchant, '부산돼지국밥');
@@ -120,7 +146,7 @@ test('신한카드 상세 화면 OCR 파싱 (병원/약국 라벨 + 누적 제�
 2026.12.25 14:20
 신한카드
 누적금액 1,230,000원`;
-  const parsed = gas.parsePaymentTextServer(raw, 'ocr');
+  const parsed = gas.parsePaymentTextServer_(raw, 'ocr');
   assert.equal(parsed.type, 'expense');
   assert.equal(parsed.amount, 28500);
   assert.equal(parsed.merchant, '밝은내과의원');
@@ -137,7 +163,7 @@ iM뱅크
 출금 6,800원
 스타벅스 센텀점
 잔액 1,245,000원`;
-  const parsed = gas.parsePaymentTextServer(raw, 'ocr');
+  const parsed = gas.parsePaymentTextServer_(raw, 'ocr');
   assert.equal(parsed.type, 'expense');
   assert.equal(parsed.amount, 6800);
   assert.equal(parsed.merchant, '스타벅스 센텀점');
@@ -151,7 +177,7 @@ test('결제 취소(환불) 문구 파싱', () => {
 15,000원
 12/16 13:10
 쿠팡`;
-  const parsed = gas.parsePaymentTextServer(raw, 'sms');
+  const parsed = gas.parsePaymentTextServer_(raw, 'sms');
   assert.equal(parsed.type, 'refund');
   assert.equal(parsed.amount, 15000);
   assert.equal(parsed.merchant, '쿠팡');
@@ -166,7 +192,7 @@ test('Rules 시트 단골 가맹점 카테고리가 우선 적용된다', () => 
 18,000원
 12/25 18:10
 우리동네반찬`;
-  const parsed = gas.parsePaymentTextServer(raw, 'sms');
+  const parsed = gas.parsePaymentTextServer_(raw, 'sms');
   assert.equal(parsed.merchant, '우리동네반찬');
   assert.equal(parsed.category, '식비');
 });
@@ -187,7 +213,7 @@ LTE 70
 - 승인금액: 20,500원
 - 승인일자: 12/26 11:45
 - 가맹점명: 동네짬뽕...`;
-  const parsed = gas.parsePaymentTextServer(raw, 'ocr');
+  const parsed = gas.parsePaymentTextServer_(raw, 'ocr');
   assert.equal(parsed.type, 'expense');
   assert.equal(parsed.amount, 20500);
   assert.equal(parsed.merchant, '동네짬뽕');
@@ -211,7 +237,7 @@ iM Bank
 iM뱅크 12/26 11:13 | 24613**9814
 출금 20,000 | 잔액 28,545
 토스 유유진`;
-  const parsed = gas.parsePaymentTextServer(raw, 'ocr');
+  const parsed = gas.parsePaymentTextServer_(raw, 'ocr');
   assert.equal(parsed.type, 'expense');
   assert.equal(parsed.amount, 20000);
   assert.equal(parsed.merchant, '토스 유유진');
@@ -227,20 +253,20 @@ test('구글 시트 시간 Date 객체(1899-12-30)를 HH:mm으로 포맷한다',
   assert.equal(gas.formatTimeValue(''), '');
 });
 
-test('getAllData는 sheetUrl을 반환하고 id가 빈 수기 행에도 ID를 자동 부여한다', () => {
+test('getAllData_는 sheetUrl을 반환하고 id가 빈 수기 행에도 ID를 자동 부여한다', () => {
   const gas = loadGasRuntime();
   const sheet = gas.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Transactions');
   sheet.appendRow(['', '2026-12-26', '13:10', 'expense', 9500, '김밥천국', '식비', '신한카드', 'manual', '']);
-  const data = gas.getAllData();
+  const data = gas.getAllData_();
   assert.equal(data.sheetUrl, 'https://docs.google.com/spreadsheets/d/mock-sheet-id/edit');
   assert.equal(data.transactions.length, 1);
   assert.ok(data.transactions[0].id.startsWith('tx_sheet_'));
   assert.equal(data.transactions[0].merchant, '김밥천국');
 });
 
-test('importTxs는 여러 내역을 일괄 저장하고 중복을 건너뛴다', () => {
+test('importTxs_는 여러 내역을 일괄 저장하고 중복을 건너뛴다', () => {
   const gas = loadGasRuntime([['우리동네반찬', '식비', '2026-12-20 10:00']]);
-  const res1 = gas.importTxs([
+  const res1 = gas.importTxs_([
     { date: '2026-12-26', time: '12:00', type: 'expense', amount: 12000, merchant: '우리동네반찬', category: '기타', method: '신한카드' },
     { date: '2026-12-26', time: '12:00', type: 'expense', amount: 12000, merchant: '우리동네반찬', category: '기타', method: '신한카드' },
     { date: '2026-12-26', time: '15:00', type: 'income', amount: 50000, merchant: '용돈', category: '급여·수입', method: '토스뱅크' }
@@ -254,7 +280,7 @@ test('importTxs는 여러 내역을 일괄 저장하고 중복을 건너뛴다',
 
 test('매달 반복 지출/수입 저장, 말일 보정(2월 31일→28일), 중복 방지 및 삭제가 정상 동작한다', () => {
   const gas = loadGasRuntime();
-  const saved = gas.saveRecurringItem({
+  const saved = gas.saveRecurringItem_({
     id: 'rec_rent',
     dayOfMonth: 31,
     type: 'expense',
@@ -268,16 +294,64 @@ test('매달 반복 지출/수입 저장, 말일 보정(2월 31일→28일), 중
   assert.equal(saved.ok, true);
   assert.equal(saved.recurring.length, 1);
 
-  const addedFeb = gas.applyRecurringForMonth(2026, 2, true);
+  const addedFeb = gas.applyRecurringForMonth_(2026, 2, true);
   assert.equal(addedFeb, 1);
   // 같은 달 중복 실행 시 0건
-  assert.equal(gas.applyRecurringForMonth(2026, 2, true), 0);
+  assert.equal(gas.applyRecurringForMonth_(2026, 2, true), 0);
 
-  const data = gas.getAllData(true);
+  const data = gas.getAllData_(true);
   const rentTx = data.transactions.find(t => t.merchant === '월세');
   assert.equal(rentTx.date, '2026-02-28');
   assert.equal(rentTx.memo, '매달 말일 이체');
 
-  assert.equal(gas.deleteRecurringItem('rec_rent'), true);
-  assert.equal(gas.getRecurringList().length, 0);
+  assert.equal(gas.deleteRecurringItem_('rec_rent'), true);
+  assert.equal(gas.getRecurringList_().length, 0);
+});
+
+test('비인증 GET/POST 차단, 초기 비밀번호 해시 저장, 변경 및 재설정 차단이 동작한다', () => {
+  const gas = loadGasRuntime();
+  // 비인증 GET 차단
+  const getRes = JSON.parse(gas.doGet({ parameter: { action: 'list' } }).text);
+  assert.equal(getRes.ok, false);
+  assert.equal(getRes.locked, true);
+  assert.equal(getRes.transactions, undefined);
+
+  // 비밀번호 미설정 상태에서는 list 차단 + needsSetup
+  assert.equal(gas.apiCall({ action: 'authStatus' }).isSet, false);
+  const preList = gas.apiCall({ action: 'list' });
+  assert.equal(preList.ok, false);
+  assert.equal(preList.needsSetup, true);
+
+  // 초기 비밀번호 설정 (해시 저장, 평문 미보관)
+  const setupRes = gas.apiCall({ action: 'setupSecret', newSecret: 'nyang1234' });
+  assert.equal(setupRes.ok, true);
+  assert.ok(Array.isArray(setupRes.transactions));
+  assert.equal(gas.__propsStore.LEDGER_SECRET, undefined);
+  assert.ok(gas.__propsStore.LEDGER_SECRET_HASH && gas.__propsStore.LEDGER_SECRET_HASH !== 'nyang1234');
+
+  // 이미 설정된 후 setupSecret 재호출 차단
+  const setupAgain = gas.apiCall({ action: 'setupSecret', newSecret: 'hack9999' });
+  assert.equal(setupAgain.ok, false);
+  assert.equal(setupAgain.locked, true);
+
+  // 비밀번호 변경 후 기존 비번 차단, 새 비번 허용
+  const chg = gas.apiCall({ action: 'changeSecret', secret: 'nyang1234', newSecret: 'newpw5678' });
+  assert.equal(chg.ok, true);
+  assert.equal(gas.apiCall({ action: 'list', secret: 'nyang1234' }).ok, false);
+  assert.equal(gas.apiCall({ action: 'list', secret: 'newpw5678' }).ok, true);
+});
+
+test('비밀번호 5회 오입력 시 브루트포스 방어 잠금이 작동한다', () => {
+  const gas = loadGasRuntime();
+  gas.apiCall({ action: 'setupSecret', newSecret: 'mysecret99' });
+  for (let i = 1; i <= 5; i++) {
+    const r = gas.apiCall({ action: 'list', secret: 'wrong' + i });
+    assert.equal(r.ok, false);
+    assert.equal(r.locked, true);
+    assert.equal(r.remainingAttempts, 5 - i);
+  }
+  // 5회 실패 후에는 맞는 비밀번호도 5분간 잠금
+  const blocked = gas.apiCall({ action: 'list', secret: 'mysecret99' });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.rateLimited, true);
 });

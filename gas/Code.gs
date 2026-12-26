@@ -3,6 +3,12 @@ const SHEET_SETTINGS = 'Settings';
 const SHEET_RULES = 'Rules';
 const SHEET_RECURRING = 'Recurring';
 const SECRET_TOKEN = '';
+const PROP_SECRET_HASH = 'LEDGER_SECRET_HASH';
+const PROP_SECRET_SALT = 'LEDGER_SECRET_SALT';
+const PROP_SECRET_PLAIN = 'LEDGER_SECRET';
+const AUTH_MAX_FAILS = 5;
+const AUTH_LOCK_SECONDS = 300;
+const AUTH_FAIL_CACHE_KEY = 'nyang_auth_fail_count';
 
 function setupSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -34,10 +40,99 @@ function setupSheet() {
   return '초기화 완료!';
 }
 
+function sha256Hex_(input) {
+  const bytes = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    String(input),
+    Utilities.Charset.UTF_8
+  );
+  return bytes.map(b => ('0' + ((b < 0 ? b + 256 : b).toString(16))).slice(-2)).join('');
+}
+
+function safeEqual_(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  let diff = sa.length ^ sb.length;
+  const maxLen = Math.max(sa.length, sb.length);
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (sa.charCodeAt(i) || 0) ^ (sb.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+function getScriptProps_() {
+  return PropertiesService.getScriptProperties();
+}
+
+function isSecretConfigured_() {
+  if (SECRET_TOKEN) return true;
+  const props = getScriptProps_();
+  const hash = String(props.getProperty(PROP_SECRET_HASH) || '').trim();
+  const salt = String(props.getProperty(PROP_SECRET_SALT) || '').trim();
+  if (hash && salt) return true;
+  const plain = String(props.getProperty(PROP_SECRET_PLAIN) || '').trim();
+  return Boolean(plain);
+}
+
+function verifySecret_(candidate) {
+  const clean = String(candidate || '').trim();
+  if (!clean) return false;
+  const props = getScriptProps_();
+  const hash = String(props.getProperty(PROP_SECRET_HASH) || '').trim();
+  const salt = String(props.getProperty(PROP_SECRET_SALT) || '').trim();
+  if (hash && salt) {
+    return safeEqual_(sha256Hex_(salt + ':' + clean), hash);
+  }
+  const plain = String(props.getProperty(PROP_SECRET_PLAIN) || '').trim();
+  if (plain) return safeEqual_(clean, plain);
+  if (SECRET_TOKEN) return safeEqual_(clean, SECRET_TOKEN);
+  return false;
+}
+
+function saveHashedSecret_(newSecret) {
+  const clean = String(newSecret || '').trim();
+  const salt = Utilities.getUuid();
+  const hash = sha256Hex_(salt + ':' + clean);
+  const props = getScriptProps_();
+  props.setProperties({
+    [PROP_SECRET_SALT]: salt,
+    [PROP_SECRET_HASH]: hash
+  });
+  props.deleteProperty(PROP_SECRET_PLAIN);
+}
+
+function getAuthFailCount_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    return Number(cache.get(AUTH_FAIL_CACHE_KEY) || 0) || 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function recordAuthFailure_() {
+  const next = getAuthFailCount_() + 1;
+  try {
+    CacheService.getScriptCache().put(AUTH_FAIL_CACHE_KEY, String(next), AUTH_LOCK_SECONDS);
+  } catch (e) {}
+  return next;
+}
+
+function clearAuthFailure_() {
+  try {
+    CacheService.getScriptCache().remove(AUTH_FAIL_CACHE_KEY);
+  } catch (e) {}
+}
+
 function doGet(e) {
   const params = (e && e.parameter) || {};
   if (params.action === 'list') {
-    return jsonResponse(getAllData());
+    return jsonResponse_({
+      ok: false,
+      locked: true,
+      needsSetup: !isSecretConfigured_(),
+      message: '비밀번호 인증(POST)이 필요합니다.'
+    });
   }
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle('냥냥 가계부')
@@ -45,103 +140,169 @@ function doGet(e) {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
+function apiCall(payload) {
+  return handleApiRequest_(payload || {});
+}
+
 function doPost(e) {
   try {
     const body = e && e.postData && e.postData.contents
       ? JSON.parse(e.postData.contents)
       : {};
+    return jsonResponse_(handleApiRequest_(body));
+  } catch (err) {
+    return jsonResponse_({ ok: false, message: String(err) });
+  }
+}
 
-    if (SECRET_TOKEN && body.secret !== SECRET_TOKEN) {
-      return jsonResponse({ ok: false, message: '인증 토큰이 일치하지 않습니다.' });
+function handleApiRequest_(body) {
+  try {
+    const req = body || {};
+    const action = req.action || 'ingest';
+
+    if (action === 'authStatus') {
+      return { ok: true, isSet: isSecretConfigured_() };
     }
 
-    const action = body.action || 'ingest';
+    if (action === 'setupSecret') {
+      if (isSecretConfigured_()) {
+        return { ok: false, locked: true, message: '이미 비밀번호가 설정되어 있습니다.' };
+      }
+      const pw = String(req.newSecret || '').trim();
+      if (pw.length < 4) {
+        return { ok: false, locked: true, needsSetup: true, message: '비밀번호는 4자 이상 입력해 주세요.' };
+      }
+      saveHashedSecret_(pw);
+      clearAuthFailure_();
+      return getAllData_();
+    }
+
+    if (!isSecretConfigured_()) {
+      return { ok: false, locked: true, needsSetup: true, message: '비밀번호를 먼저 설정해 주세요.' };
+    }
+
+    const fails = getAuthFailCount_();
+    if (fails >= AUTH_MAX_FAILS) {
+      return {
+        ok: false,
+        locked: true,
+        rateLimited: true,
+        message: '비밀번호를 5회 틀려 5분간 잠겼습니다. 잠시 후 다시 시도해 주세요.'
+      };
+    }
+
+    if (!verifySecret_(req.secret)) {
+      const nextFails = recordAuthFailure_();
+      const rem = Math.max(0, AUTH_MAX_FAILS - nextFails);
+      return {
+        ok: false,
+        locked: true,
+        remainingAttempts: rem,
+        rateLimited: rem === 0,
+        message: rem > 0
+          ? `비밀번호가 일치하지 않습니다. (남은 기회 ${rem}회)`
+          : '비밀번호를 5회 틀려 5분간 잠겼습니다. 잠시 후 다시 시도해 주세요.'
+      };
+    }
+
+    clearAuthFailure_();
+
+    if (action === 'list') {
+      return getAllData_();
+    }
+
+    if (action === 'changeSecret') {
+      const newPw = String(req.newSecret || '').trim();
+      if (newPw.length < 4) {
+        return { ok: false, message: '새 비밀번호는 4자 이상 입력해 주세요.' };
+      }
+      saveHashedSecret_(newPw);
+      return { ok: true, message: '비밀번호를 변경했어요.' };
+    }
 
     if (action === 'ingest') {
-      const rawText = String(body.rawText || '').trim();
-      const source = body.source || detectSource(rawText);
+      const rawText = String(req.rawText || '').trim();
+      const source = req.source || detectSource(rawText);
       if (!rawText) {
-        return jsonResponse({ ok: false, message: '수신된 텍스트가 없습니다.' });
+        return { ok: false, message: '수신된 텍스트가 없습니다.' };
       }
       if (isAdText(rawText)) {
-        return jsonResponse({ ok: true, skipped: true, message: '광고/안내 문구라 건너뛰었어요.' });
+        return { ok: true, skipped: true, message: '광고/안내 문구라 건너뛰었어요.' };
       }
-      const parsed = parsePaymentTextServer(rawText, source);
+      const parsed = parsePaymentTextServer_(rawText, source);
       if (!parsed.amount || parsed.amount <= 0) {
-        return jsonResponse({ ok: false, message: '금액을 찾지 못했어요.', parsed });
+        return { ok: false, message: '금액을 찾지 못했어요.', parsed };
       }
-      const dup = isDuplicateTx(parsed);
-      if (dup && !body.allowDuplicate) {
-        return jsonResponse({
+      const dup = isDuplicateTx_(parsed);
+      if (dup && !req.allowDuplicate) {
+        return {
           ok: true,
           skipped: true,
           message: `중복 건너뜀: ${parsed.merchant} ${parsed.amount.toLocaleString()}원`,
           tx: parsed
-        });
+        };
       }
-      const saved = appendTx(parsed);
-      return jsonResponse({
+      const saved = appendTx_(parsed);
+      return {
         ok: true,
         skipped: false,
         message: `기록 완료: ${saved.merchant} ${saved.amount.toLocaleString()}원 (${saved.category})`,
         tx: saved
-      });
+      };
     }
 
     if (action === 'add') {
-      const saved = appendTx(body.tx || {});
-      return jsonResponse({ ok: true, tx: saved });
+      const saved = appendTx_(req.tx || {});
+      return { ok: true, tx: saved };
     }
 
     if (action === 'update') {
-      const ok = updateTx(body.tx || {});
-      return jsonResponse({ ok });
+      const ok = updateTx_(req.tx || {});
+      return { ok };
     }
 
     if (action === 'delete') {
-      const ok = deleteTx(body.id);
-      return jsonResponse({ ok });
+      const ok = deleteTx_(req.id);
+      return { ok };
     }
 
     if (action === 'setBudget') {
-      setBudget(Number(body.budget) || 0);
-      return jsonResponse({ ok: true, budget: Number(body.budget) || 0 });
+      setBudget_(Number(req.budget) || 0);
+      return { ok: true, budget: Number(req.budget) || 0 };
     }
 
     if (action === 'import') {
-      const list = Array.isArray(body.transactions) ? body.transactions : [];
-      const skipDuplicates = body.skipDuplicates !== false;
-      const result = importTxs(list, skipDuplicates);
-      return jsonResponse(result);
+      const list = Array.isArray(req.transactions) ? req.transactions : [];
+      const skipDuplicates = req.skipDuplicates !== false;
+      return importTxs_(list, skipDuplicates);
     }
 
     if (action === 'saveRecurring') {
-      const saved = saveRecurringItem(body.item || {}, Boolean(body.applyNow));
-      return jsonResponse(saved);
+      return saveRecurringItem_(req.item || {}, Boolean(req.applyNow));
     }
 
     if (action === 'deleteRecurring') {
-      return jsonResponse(deleteRecurringAndList(body.id));
+      return deleteRecurringAndList_(req.id);
     }
 
     if (action === 'applyRecurring') {
-      return jsonResponse(applyRecurringAndList(body.year, body.month, body.forceAll !== false));
+      return applyRecurringAndList_(req.year, req.month, req.forceAll !== false);
     }
 
-    return jsonResponse({ ok: false, message: '알 수 없는 action입니다.' });
+    return { ok: false, message: '알 수 없는 action입니다.' };
   } catch (err) {
-    return jsonResponse({ ok: false, message: String(err) });
+    return { ok: false, message: String(err) };
   }
 }
 
-function getAllData(skipAutoRecurring) {
-  ensureSheets();
+function getAllData_(skipAutoRecurring) {
+  ensureSheets_();
   if (!skipAutoRecurring) {
     const now = new Date();
     const y = Number(Utilities.formatDate(now, 'Asia/Seoul', 'yyyy'));
     const m = Number(Utilities.formatDate(now, 'Asia/Seoul', 'MM'));
     try {
-      applyRecurringForMonth(y, m, false);
+      applyRecurringForMonth_(y, m, false);
     } catch (e) {}
   }
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -174,11 +335,11 @@ function getAllData(skipAutoRecurring) {
   }
   transactions.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
   const sheetUrl = typeof ss.getUrl === 'function' ? ss.getUrl() : '';
-  return { ok: true, budget: getBudget(), sheetUrl, transactions, recurring: getRecurringList() };
+  return { ok: true, budget: getBudget_(), sheetUrl, transactions, recurring: getRecurringList_() };
 }
 
-function getRecurringList() {
-  ensureSheets();
+function getRecurringList_() {
+  ensureSheets_();
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_RECURRING);
   const rows = sheet.getDataRange().getValues();
   const list = [];
@@ -204,8 +365,8 @@ function getRecurringList() {
   return list;
 }
 
-function saveRecurringItem(item, applyNow) {
-  ensureSheets();
+function saveRecurringItem_(item, applyNow) {
+  ensureSheets_();
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_RECURRING);
   const rows = sheet.getDataRange().getValues();
   const id = String(item.id || ('rec_' + Date.now())).trim();
@@ -240,16 +401,16 @@ function saveRecurringItem(item, applyNow) {
     const now = new Date();
     const y = Number(Utilities.formatDate(now, 'Asia/Seoul', 'yyyy'));
     const m = Number(Utilities.formatDate(now, 'Asia/Seoul', 'MM'));
-    added = applyRecurringForMonth(y, m, true, id);
+    added = applyRecurringForMonth_(y, m, true, id);
   }
 
-  const latest = getAllData(true);
+  const latest = getAllData_(true);
   return { ok: true, added, ...latest };
 }
 
-function deleteRecurringItem(id) {
+function deleteRecurringItem_(id) {
   if (!id) return false;
-  ensureSheets();
+  ensureSheets_();
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_RECURRING);
   const rows = sheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
@@ -261,22 +422,22 @@ function deleteRecurringItem(id) {
   return false;
 }
 
-function deleteRecurringAndList(id) {
-  const ok = deleteRecurringItem(id);
-  return { ok, recurring: getRecurringList() };
+function deleteRecurringAndList_(id) {
+  const ok = deleteRecurringItem_(id);
+  return { ok, recurring: getRecurringList_() };
 }
 
-function applyRecurringAndList(year, month, forceAll) {
+function applyRecurringAndList_(year, month, forceAll) {
   const now = new Date();
   const y = Number(year) || Number(Utilities.formatDate(now, 'Asia/Seoul', 'yyyy'));
   const m = Number(month) || Number(Utilities.formatDate(now, 'Asia/Seoul', 'MM'));
-  const added = applyRecurringForMonth(y, m, forceAll !== false);
-  const latest = getAllData(true);
+  const added = applyRecurringForMonth_(y, m, forceAll !== false);
+  const latest = getAllData_(true);
   return { ok: true, added, ...latest };
 }
 
-function applyRecurringForMonth(year, month, forceAll, onlyRuleId) {
-  ensureSheets();
+function applyRecurringForMonth_(year, month, forceAll, onlyRuleId) {
+  ensureSheets_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const recSheet = ss.getSheetByName(SHEET_RECURRING);
   const txSheet = ss.getSheetByName(SHEET_TX);
@@ -347,11 +508,11 @@ function applyRecurringForMonth(year, month, forceAll, onlyRuleId) {
   return rowsToWrite.length;
 }
 
-function importTxs(list, skipDuplicates) {
-  ensureSheets();
+function importTxs_(list, skipDuplicates) {
+  ensureSheets_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(SHEET_TX);
-  const existing = getAllData().transactions;
+  const existing = getAllData_(true).transactions;
   const seen = existing.slice();
   const now = new Date();
   const baseTs = now.getTime();
@@ -372,7 +533,7 @@ function importTxs(list, skipDuplicates) {
     const merchant = String(raw.merchant || '결제 내역').trim().slice(0, 40) || '결제 내역';
     let category = String(raw.category || '').trim();
     if (!category || category === '기타') {
-      const ruleCat = findRuleCategory(merchant);
+      const ruleCat = findRuleCategory_(merchant);
       if (ruleCat) category = ruleCat;
     }
     if (!category) category = '기타';
@@ -405,7 +566,7 @@ function importTxs(list, skipDuplicates) {
     sheet.getRange(startRow, 1, rowsToWrite.length, 10).setValues(rowsToWrite);
   }
 
-  const latest = getAllData();
+  const latest = getAllData_(true);
   return {
     ok: true,
     added: rowsToWrite.length,
@@ -416,8 +577,8 @@ function importTxs(list, skipDuplicates) {
   };
 }
 
-function appendTx(tx) {
-  ensureSheets();
+function appendTx_(tx) {
+  ensureSheets_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(SHEET_TX);
   const now = new Date();
@@ -437,9 +598,9 @@ function appendTx(tx) {
   return item;
 }
 
-function updateTx(tx) {
+function updateTx_(tx) {
   if (!tx.id) return false;
-  ensureSheets();
+  ensureSheets_();
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_TX);
   const rows = sheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
@@ -452,7 +613,7 @@ function updateTx(tx) {
         tx.method || '', tx.source || rows[i][8], tx.memo || ''
       ]]);
       if (merchant && merchant !== '결제 내역' && category && category !== '기타') {
-        saveRule(merchant, category);
+        saveRule_(merchant, category);
       }
       return true;
     }
@@ -460,7 +621,7 @@ function updateTx(tx) {
   return false;
 }
 
-function deleteTx(id) {
+function deleteTx_(id) {
   if (!id) return false;
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_TX);
   const rows = sheet.getDataRange().getValues();
@@ -473,7 +634,7 @@ function deleteTx(id) {
   return false;
 }
 
-function getBudget() {
+function getBudget_() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS);
   const rows = sheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
@@ -482,8 +643,8 @@ function getBudget() {
   return 1500000;
 }
 
-function setBudget(val) {
-  ensureSheets();
+function setBudget_(val) {
+  ensureSheets_();
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS);
   const rows = sheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
@@ -496,8 +657,8 @@ function setBudget(val) {
   return true;
 }
 
-function saveRule(merchant, category) {
-  ensureSheets();
+function saveRule_(merchant, category) {
+  ensureSheets_();
   const key = String(merchant || '').trim().toLowerCase();
   if (!key || key.length < 2) return;
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_RULES);
@@ -512,8 +673,8 @@ function saveRule(merchant, category) {
   sheet.appendRow([merchant.trim(), category, nowStr]);
 }
 
-function findRuleCategory(merchant) {
-  ensureSheets();
+function findRuleCategory_(merchant) {
+  ensureSheets_();
   const target = String(merchant || '').trim().toLowerCase();
   if (!target) return '';
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_RULES);
@@ -536,8 +697,8 @@ function isAdText(text) {
   return false;
 }
 
-function isDuplicateTx(parsed) {
-  const data = getAllData().transactions;
+function isDuplicateTx_(parsed) {
+  const data = getAllData_(true).transactions;
   const prefix = (parsed.merchant || '').slice(0, 3);
   return data.some(t =>
     t.date === parsed.date &&
@@ -553,7 +714,7 @@ function detectSource(text) {
   return 'ocr';
 }
 
-function parsePaymentTextServer(raw, forcedSource) {
+function parsePaymentTextServer_(raw, forcedSource) {
   const text = String(raw || '').trim();
   const now = new Date();
   const source = forcedSource || detectSource(text);
@@ -684,7 +845,7 @@ function parsePaymentTextServer(raw, forcedSource) {
   if (!merchant) merchant = '결제 내역';
   merchant = merchant.replace(/(\.{2,}|…)+$/g, '').trim().slice(0, 30) || '결제 내역';
 
-  let category = findRuleCategory(merchant);
+  let category = findRuleCategory_(merchant);
   if (!category) {
     if (type === 'income') category = '급여·수입';
     else if (/병원|약국|의원|치과|내과|이비인후과|소아과|한의원|피부과|안과|정형외과/.test(merchant)) category = '병원·의료';
@@ -716,7 +877,7 @@ function formatTimeValue(v) {
   return m ? m[1].padStart(5, '0') : s;
 }
 
-function ensureSheets() {
+function ensureSheets_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (
     !ss.getSheetByName(SHEET_TX) ||
@@ -728,7 +889,7 @@ function ensureSheets() {
   }
 }
 
-function jsonResponse(obj) {
+function jsonResponse_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
 }

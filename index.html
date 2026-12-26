@@ -392,6 +392,36 @@
             <button id="settingsCsvBtn" type="button" class="text-[12px] font-bold px-3.5 py-1.5 rounded-xl bg-[#FFF0E4] text-[#4E392E] active:scale-95 transition">저장</button>
           </div>
         </div>
+
+        <div id="securityCard" class="card p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h3 class="text-[14.5px] font-extrabold text-[#3D2C24]">보안 · 잠금</h3>
+              <span class="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-[#E6F6EE] text-[#3F8D65]">비밀번호 보호 중</span>
+            </div>
+          </div>
+          <div class="flex items-center justify-between py-1">
+            <div>
+              <div class="text-[13px] font-bold text-[#3D2C24]">비밀번호 변경</div>
+              <div class="text-[11.5px] text-[#8C7263] mt-0.5">서버 비밀 저장소에 암호화되어 보관됩니다</div>
+            </div>
+            <button id="openChangePwBtn" type="button" class="text-[12px] font-bold px-3.5 py-1.5 rounded-xl bg-[#FFF0E4] text-[#4E392E] active:scale-95 transition">변경</button>
+          </div>
+          <div class="flex items-center justify-between py-1 border-t border-[#F4E8DC] pt-3">
+            <div>
+              <div class="text-[13px] font-bold text-[#3D2C24]">단축어 인증 키 복사</div>
+              <div class="text-[11.5px] text-[#8C7263] mt-0.5">아이폰 단축어 JSON의 <code class="text-[10.5px] bg-[#FFF4E8] px-1 rounded">secret</code> 값으로 사용</div>
+            </div>
+            <button id="copyShortcutSecretBtn" type="button" class="text-[12px] font-bold px-3.5 py-1.5 rounded-xl bg-[#FFEDE2] text-[#D97040] active:scale-95 transition">복사</button>
+          </div>
+          <div class="flex items-center justify-between py-1 border-t border-[#F4E8DC] pt-3">
+            <div>
+              <div class="text-[13px] font-bold text-[#3D2C24]">지금 잠그기 (로그아웃)</div>
+              <div class="text-[11.5px] text-[#8C7263] mt-0.5">이 기기의 저장된 로그인과 캐시를 지웁니다</div>
+            </div>
+            <button id="lockNowBtn" type="button" class="text-[12px] font-bold px-3.5 py-1.5 rounded-xl bg-[#FFF0F0] text-[#E05A5A] active:scale-95 transition">잠그기</button>
+          </div>
+        </div>
       </section>
     </main>
 
@@ -597,8 +627,71 @@
     </div>
   </div>
 
+  <!-- Change Password Modal -->
+  <div id="changePwModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-[#FFFDF9] w-full max-w-[360px] rounded-3xl p-5 space-y-3.5 fade-up shadow-2xl border-2 border-[#F3E6D8]">
+      <div class="flex items-center justify-between">
+        <h3 class="text-[16px] font-extrabold text-[#3D2C24]">비밀번호 변경</h3>
+        <button id="closeChangePwModal" type="button" class="p-1.5 rounded-full hover:bg-[#FFEDE2] text-[#8C7263]" aria-label="닫기">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-2.5 text-[13px]">
+        <div>
+          <label class="text-[11px] font-bold text-[#8C7263]">현재 비밀번호</label>
+          <input id="cpCurrentPw" type="password" autocomplete="current-password" class="w-full mt-1 px-3.5 py-2.5 rounded-2xl bg-white border border-[#EBDCCB] font-bold outline-none focus:border-[#EE8959]" placeholder="현재 비밀번호" />
+        </div>
+        <div>
+          <label class="text-[11px] font-bold text-[#8C7263]">새 비밀번호 (4자 이상)</label>
+          <input id="cpNewPw" type="password" autocomplete="new-password" class="w-full mt-1 px-3.5 py-2.5 rounded-2xl bg-white border border-[#EBDCCB] font-bold outline-none focus:border-[#EE8959]" placeholder="새 비밀번호" />
+        </div>
+        <div>
+          <label class="text-[11px] font-bold text-[#8C7263]">새 비밀번호 확인</label>
+          <input id="cpNewPwConfirm" type="password" autocomplete="new-password" class="w-full mt-1 px-3.5 py-2.5 rounded-2xl bg-white border border-[#EBDCCB] font-bold outline-none focus:border-[#EE8959]" placeholder="새 비밀번호 다시 입력" />
+        </div>
+      </div>
+      <p id="cpErrorMsg" class="hidden text-[12px] font-bold text-[#E05A5A]"></p>
+      <div class="flex gap-2 pt-1">
+        <button id="cancelChangePwBtn" type="button" class="flex-1 py-2.5 rounded-2xl bg-[#F6EBE0] text-[#6E5446] font-bold text-[13px]">취소</button>
+        <button id="saveChangePwBtn" type="button" class="flex-1 py-2.5 rounded-2xl bg-[#4E392E] text-[#FFFBF6] font-extrabold text-[13px] active:scale-[0.98] transition">변경하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-screen Lock / First-time Password Setup Overlay -->
+  <div id="lockScreen" class="fixed inset-0 z-[100] bg-[#FFF7EE] flex items-center justify-center p-5">
+    <div class="w-full max-w-[360px] bg-[#FFFDF9] rounded-3xl p-6 space-y-4 shadow-xl border-2 border-[#F3E6D8] fade-up text-center">
+      <div class="flex justify-center">
+        <img id="lockCatImg" src="" alt="냥냥 가계부 잠금" class="w-20 h-20 rounded-3xl cat-img shadow-md border-2 border-[#FFF0E2]" />
+      </div>
+      <div>
+        <h2 id="lockTitle" class="text-[18px] font-extrabold text-[#3D2C24]">냥냥 가계부 잠금</h2>
+        <p id="lockSubtitle" class="text-[12.5px] text-[#8C7263] mt-1">보안 상태를 확인하는 중이에요...</p>
+      </div>
+      <form id="lockForm" class="space-y-2.5 text-left">
+        <div>
+          <input id="lockPwInput" type="password" autocomplete="current-password" class="w-full px-4 py-3 rounded-2xl bg-white border border-[#EBDCCB] text-[14.5px] font-bold text-center tracking-wider outline-none focus:border-[#EE8959]" placeholder="비밀번호 입력" />
+        </div>
+        <div id="lockPwConfirmWrap" class="hidden">
+          <input id="lockPwConfirmInput" type="password" autocomplete="new-password" class="w-full px-4 py-3 rounded-2xl bg-white border border-[#EBDCCB] text-[14.5px] font-bold text-center tracking-wider outline-none focus:border-[#EE8959]" placeholder="비밀번호 다시 입력" />
+        </div>
+        <label class="flex items-center justify-center gap-2 text-[12px] font-semibold text-[#6E5446] pt-1 select-none cursor-pointer">
+          <input id="lockRememberCheck" type="checkbox" checked class="w-4 h-4 accent-[#EE8959] rounded" />
+          이 기기에서 로그인 유지
+        </label>
+        <p id="lockErrorMsg" class="hidden text-[12px] font-bold text-[#E05A5A] text-center pt-0.5"></p>
+        <button id="lockSubmitBtn" type="submit" class="w-full py-3 rounded-2xl bg-[#4E392E] text-[#FFFBF6] font-extrabold text-[14px] active:scale-[0.98] transition mt-1">
+          잠금 해제
+        </button>
+      </form>
+      <p id="lockHint" class="text-[11px] text-[#A48B7C] leading-relaxed">
+        비밀번호는 서버 비공개 저장소에 암호화 보관되며,<br />5회 오입력 시 5분간 자동 잠금됩니다.
+      </p>
+    </div>
+  </div>
+
   <!-- Toast -->
-  <div id="toast" class="hidden toast px-4 py-2.5 rounded-full bg-[#4E392E] text-[#FFFBF6] text-[12.5px] font-bold shadow-xl whitespace-nowrap"></div>
+  <div id="toast" class="hidden toast z-[120] px-4 py-2.5 rounded-full bg-[#4E392E] text-[#FFFBF6] text-[12.5px] font-bold shadow-xl whitespace-nowrap"></div>
 
   <script>
     const STORAGE_KEY = 'nyang_ledger_pwa_v2';
@@ -689,7 +782,7 @@
       recurring: [],
       editingRecId: null,
       recModalType: 'expense',
-      transactions: getSeedData(),
+      transactions: [],
       histType: 'all',
       histSource: 'all',
       selectedDate: null,
@@ -701,9 +794,13 @@
 
     const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwbdCsZjVf6fAByeAox3QvDR-hirjl9UNFcPIeDLkZJn92g8KZHIJrZBEdyxY8kmL4I/exec';
     const API_URL_KEY = 'nyang_ledger_api_url_v1';
+    const SECRET_STORAGE_KEY = 'nyang_ledger_secret_v1';
     const IS_GAS = typeof google !== 'undefined' && google.script && google.script.run;
     let isSyncing = false;
     let lastSyncedAt = 0;
+    let sessionSecret = '';
+    let isUnlocked = false;
+    let lockMode = 'unlock';
 
     function getApiUrl() {
       try {
@@ -711,6 +808,96 @@
         if (saved && saved.trim()) return saved.trim();
       } catch (e) {}
       return DEFAULT_APPS_SCRIPT_URL;
+    }
+
+    function getSavedSecret() {
+      try {
+        return (localStorage.getItem(SECRET_STORAGE_KEY) || '').trim();
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function getActiveSecret() {
+      return (sessionSecret || getSavedSecret()).trim();
+    }
+
+    function setStoredSecret(secret, remember) {
+      sessionSecret = String(secret || '').trim();
+      try {
+        if (remember && sessionSecret) {
+          localStorage.setItem(SECRET_STORAGE_KEY, sessionSecret);
+        } else {
+          localStorage.removeItem(SECRET_STORAGE_KEY);
+        }
+      } catch (e) {}
+    }
+
+    function clearSensitiveLocalData() {
+      sessionSecret = '';
+      isUnlocked = false;
+      state.transactions = [];
+      state.recurring = [];
+      state.sheetUrl = '';
+      try {
+        localStorage.removeItem(SECRET_STORAGE_KEY);
+        localStorage.removeItem(STORAGE_KEY);
+      } catch (e) {}
+    }
+
+    function showLockScreen(mode = 'unlock', errorMsg = '') {
+      lockMode = mode;
+      const screen = document.getElementById('lockScreen');
+      const title = document.getElementById('lockTitle');
+      const sub = document.getElementById('lockSubtitle');
+      const pwInput = document.getElementById('lockPwInput');
+      const confirmWrap = document.getElementById('lockPwConfirmWrap');
+      const confirmInput = document.getElementById('lockPwConfirmInput');
+      const submitBtn = document.getElementById('lockSubmitBtn');
+      const errEl = document.getElementById('lockErrorMsg');
+      const catImg = document.getElementById('lockCatImg');
+      if (catImg && !catImg.getAttribute('src')) catImg.src = getCatImg('급여·수입');
+
+      if (mode === 'setup') {
+        title.textContent = '냥냥 가계부 비밀번호 설정';
+        sub.textContent = '나만 볼 수 있도록 비밀번호를 설정해 주세요 (4자 이상)';
+        pwInput.placeholder = '새 비밀번호 (4자 이상)';
+        pwInput.autocomplete = 'new-password';
+        confirmWrap.classList.remove('hidden');
+        submitBtn.textContent = '비밀번호 설정하고 시작하기';
+      } else {
+        title.textContent = '냥냥 가계부 잠금';
+        sub.textContent = '비밀번호를 입력하면 내역을 불러옵니다';
+        pwInput.placeholder = '비밀번호 입력';
+        pwInput.autocomplete = 'current-password';
+        confirmWrap.classList.add('hidden');
+        submitBtn.textContent = '잠금 해제';
+      }
+      pwInput.value = '';
+      if (confirmInput) confirmInput.value = '';
+      submitBtn.disabled = false;
+      if (errorMsg) {
+        errEl.textContent = errorMsg;
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.textContent = '';
+        errEl.classList.add('hidden');
+      }
+      screen.classList.remove('hidden');
+      setTimeout(() => pwInput.focus(), 50);
+    }
+
+    function hideLockScreen() {
+      isUnlocked = true;
+      document.getElementById('lockScreen')?.classList.add('hidden');
+    }
+
+    function handleLockedResponse(res) {
+      clearSensitiveLocalData();
+      renderAll();
+      setSyncUI('error');
+      const mode = res && res.needsSetup ? 'setup' : 'unlock';
+      showLockScreen(mode, (res && res.message) || '비밀번호 인증이 필요합니다.');
     }
 
     function setSyncUI(status) {
@@ -730,61 +917,65 @@
       }
     }
 
+    async function postGasPayload(payload, options = {}) {
+      const reqPayload = { ...(payload || {}) };
+      if (!options.omitSecret && reqPayload.secret === undefined) {
+        reqPayload.secret = getActiveSecret();
+      }
+      if (IS_GAS) {
+        return new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(reject)
+            .apiCall(reqPayload);
+        });
+      }
+      const apiUrl = getApiUrl();
+      if (!apiUrl) throw new Error('API URL이 설정되지 않았습니다.');
+      // Use text/plain to avoid CORS OPTIONS preflight (Apps Script doPost parses e.postData.contents as JSON)
+      const resp = await fetch(apiUrl, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(reqPayload)
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return resp.json();
+    }
+
+    function applyServerLedgerData(res) {
+      state.transactions = Array.isArray(res.transactions) ? res.transactions : [];
+      if (typeof res.budget === 'number') state.budget = res.budget;
+      if (res.sheetUrl) state.sheetUrl = res.sheetUrl;
+      if (Array.isArray(res.recurring)) state.recurring = res.recurring;
+      saveState();
+      renderAll();
+      lastSyncedAt = Date.now();
+      setSyncUI('ok');
+    }
+
     async function syncFromSheet(options = {}) {
       const { silent = false } = options;
       if (isSyncing) return;
+      if (!getActiveSecret()) {
+        await initAuthFlow();
+        return;
+      }
       isSyncing = true;
       setSyncUI('loading');
 
-      const applyResponse = (res) => {
+      try {
+        const res = await postGasPayload({ action: 'list' });
         if (res && res.ok) {
-          state.transactions = Array.isArray(res.transactions) ? res.transactions : [];
-          if (typeof res.budget === 'number') state.budget = res.budget;
-          if (res.sheetUrl) state.sheetUrl = res.sheetUrl;
-          if (Array.isArray(res.recurring)) state.recurring = res.recurring;
-          saveState();
-          renderAll();
-          lastSyncedAt = Date.now();
-          setSyncUI('ok');
+          hideLockScreen();
+          applyServerLedgerData(res);
           if (!silent) showToast('구글 시트와 동기화했어요 🐾');
+        } else if (res && res.locked) {
+          handleLockedResponse(res);
         } else {
           setSyncUI('error');
-          if (!silent) showToast('시트 응답 형식이 올바르지 않아요.');
+          if (!silent) showToast((res && res.message) || '시트 응답 형식이 올바르지 않아요.');
         }
-      };
-
-      if (IS_GAS) {
-        google.script.run
-          .withSuccessHandler((res) => {
-            isSyncing = false;
-            applyResponse(res);
-          })
-          .withFailureHandler(() => {
-            isSyncing = false;
-            setSyncUI('error');
-            if (!silent) showToast('시트 불러오기에 실패했어요.');
-          })
-          .getAllData();
-        return;
-      }
-
-      const apiUrl = getApiUrl();
-      if (!apiUrl) {
-        isSyncing = false;
-        setSyncUI('error');
-        return;
-      }
-
-      try {
-        const sep = apiUrl.includes('?') ? '&' : '?';
-        const resp = await fetch(`${apiUrl}${sep}action=list&_ts=${Date.now()}`, {
-          method: 'GET',
-          redirect: 'follow',
-          cache: 'no-store'
-        });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const res = await resp.json();
-        applyResponse(res);
       } catch (err) {
         console.error('syncFromSheet error:', err);
         setSyncUI('error');
@@ -794,19 +985,33 @@
       }
     }
 
-    async function pushGasAction(fnName, arg) {
-      if (IS_GAS) {
-        try {
-          google.script.run
-            .withFailureHandler(() => showToast('시트 저장 중 오류가 발생했어요.'))
-            [fnName](arg);
-        } catch (e) {}
+    async function initAuthFlow() {
+      const saved = getSavedSecret();
+      if (saved) {
+        sessionSecret = saved;
+        hideLockScreen();
+        loadState();
+        renderAll();
+        syncFromSheet({ silent: false });
         return;
       }
+      const catImg = document.getElementById('lockCatImg');
+      if (catImg) catImg.src = getCatImg('급여·수입');
+      document.getElementById('lockScreen')?.classList.remove('hidden');
+      try {
+        const res = await postGasPayload({ action: 'authStatus' }, { omitSecret: true });
+        if (res && res.ok && res.isSet === false) {
+          showLockScreen('setup');
+        } else {
+          showLockScreen('unlock');
+        }
+      } catch (err) {
+        console.error('authStatus error:', err);
+        showLockScreen('unlock', '서버에 연결하지 못했어요. 네트워크를 확인한 뒤 다시 시도해 주세요.');
+      }
+    }
 
-      const apiUrl = getApiUrl();
-      if (!apiUrl) return;
-
+    async function pushGasAction(fnName, arg) {
       let payload = null;
       if (fnName === 'appendTx') payload = { action: 'add', tx: arg };
       else if (fnName === 'updateTx') payload = { action: 'update', tx: arg };
@@ -815,15 +1020,11 @@
       else return;
 
       try {
-        // Use text/plain to avoid CORS OPTIONS preflight (Apps Script doPost parses e.postData.contents as JSON)
-        const resp = await fetch(apiUrl, {
-          method: 'POST',
-          redirect: 'follow',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload)
-        });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const data = await resp.json();
+        const data = await postGasPayload(payload);
+        if (data && data.locked) {
+          handleLockedResponse(data);
+          return;
+        }
         if (data && data.ok === false) {
           showToast(data.message || '시트 저장에 실패했어요.');
           return;
@@ -836,46 +1037,27 @@
       }
     }
 
-    async function postGasPayload(payload, gasFn, gasArgs) {
-      if (IS_GAS) {
-        return new Promise((resolve, reject) => {
-          google.script.run
-            .withSuccessHandler(resolve)
-            .withFailureHandler(reject)
-            [gasFn](...gasArgs);
-        });
-      }
-      const apiUrl = getApiUrl();
-      const resp = await fetch(apiUrl, {
-        method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      return resp.json();
-    }
-
     async function importTransactionsToSheet(txList, skipDuplicates) {
-      return postGasPayload({ action: 'import', transactions: txList, skipDuplicates }, 'importTxs', [txList, skipDuplicates]);
+      return postGasPayload({ action: 'import', transactions: txList, skipDuplicates });
     }
 
     async function saveRecurringToSheet(item, applyNow) {
-      return postGasPayload({ action: 'saveRecurring', item, applyNow }, 'saveRecurringItem', [item, applyNow]);
+      return postGasPayload({ action: 'saveRecurring', item, applyNow });
     }
 
     async function deleteRecurringFromSheet(id) {
-      return postGasPayload({ action: 'deleteRecurring', id }, 'deleteRecurringAndList', [id]);
+      return postGasPayload({ action: 'deleteRecurring', id });
     }
 
     async function applyRecurringInSheet(year, month) {
-      return postGasPayload({ action: 'applyRecurring', year, month, forceAll: true }, 'applyRecurringAndList', [year, month, true]);
+      return postGasPayload({ action: 'applyRecurring', year, month, forceAll: true });
     }
 
     let homeDonutChart = null;
     let weeklyBarChart = null;
 
     function loadState() {
+      if (!getActiveSecret()) return;
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
@@ -2180,14 +2362,146 @@
         }
       });
 
-      ['txModal', 'budgetModal', 'importModal', 'recurringModal'].forEach(id => {
+      document.getElementById('lockForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pwInput = document.getElementById('lockPwInput');
+        const confirmInput = document.getElementById('lockPwConfirmInput');
+        const remember = Boolean(document.getElementById('lockRememberCheck')?.checked);
+        const submitBtn = document.getElementById('lockSubmitBtn');
+        const errEl = document.getElementById('lockErrorMsg');
+        const pw = String(pwInput.value || '').trim();
+
+        const showErr = (msg) => {
+          errEl.textContent = msg;
+          errEl.classList.remove('hidden');
+        };
+        errEl.classList.add('hidden');
+
+        if (lockMode === 'setup') {
+          if (pw.length < 4) {
+            showErr('비밀번호는 4자 이상 입력해 주세요.');
+            return;
+          }
+          if (pw !== String(confirmInput.value || '').trim()) {
+            showErr('비밀번호 확인이 일치하지 않아요.');
+            return;
+          }
+        } else if (!pw) {
+          showErr('비밀번호를 입력해 주세요.');
+          return;
+        }
+
+        const origLabel = submitBtn.textContent;
+        submitBtn.disabled = true;
+        submitBtn.textContent = lockMode === 'setup' ? '설정 중...' : '확인 중...';
+
+        try {
+          const res = lockMode === 'setup'
+            ? await postGasPayload({ action: 'setupSecret', newSecret: pw }, { omitSecret: true })
+            : await postGasPayload({ action: 'list', secret: pw });
+
+          if (res && res.ok) {
+            setStoredSecret(pw, remember);
+            hideLockScreen();
+            applyServerLedgerData(res);
+            showToast(lockMode === 'setup' ? '비밀번호 잠금을 설정했어요 🔒' : '잠금이 해제되었어요 🐾');
+          } else if (res && res.needsSetup && lockMode !== 'setup') {
+            showLockScreen('setup', res.message || '비밀번호를 먼저 설정해 주세요.');
+          } else {
+            if (lockMode === 'setup' && res && res.locked && !res.needsSetup) {
+              showLockScreen('unlock', res.message || '이미 비밀번호가 설정되어 있어요.');
+            } else {
+              showErr((res && res.message) || '인증에 실패했어요.');
+              pwInput.value = '';
+              pwInput.focus();
+            }
+          }
+        } catch (err) {
+          console.error('lock submit error:', err);
+          showErr('서버와 통신하지 못했어요. 네트워크를 확인해 주세요.');
+        } finally {
+          submitBtn.disabled = false;
+          if (!document.getElementById('lockScreen')?.classList.contains('hidden')) {
+            submitBtn.textContent = origLabel;
+          }
+        }
+      });
+
+      const closeChangePw = () => {
+        document.getElementById('changePwModal')?.classList.add('hidden');
+      };
+      document.getElementById('openChangePwBtn')?.addEventListener('click', () => {
+        document.getElementById('cpCurrentPw').value = '';
+        document.getElementById('cpNewPw').value = '';
+        document.getElementById('cpNewPwConfirm').value = '';
+        const err = document.getElementById('cpErrorMsg');
+        err.textContent = '';
+        err.classList.add('hidden');
+        document.getElementById('changePwModal')?.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById('closeChangePwModal')?.addEventListener('click', closeChangePw);
+      document.getElementById('cancelChangePwBtn')?.addEventListener('click', closeChangePw);
+      document.getElementById('saveChangePwBtn')?.addEventListener('click', async () => {
+        const curPw = String(document.getElementById('cpCurrentPw').value || '').trim();
+        const newPw = String(document.getElementById('cpNewPw').value || '').trim();
+        const confPw = String(document.getElementById('cpNewPwConfirm').value || '').trim();
+        const errEl = document.getElementById('cpErrorMsg');
+        const showErr = (m) => { errEl.textContent = m; errEl.classList.remove('hidden'); };
+        errEl.classList.add('hidden');
+
+        if (!curPw) { showErr('현재 비밀번호를 입력해 주세요.'); return; }
+        if (newPw.length < 4) { showErr('새 비밀번호는 4자 이상 입력해 주세요.'); return; }
+        if (newPw !== confPw) { showErr('새 비밀번호 확인이 일치하지 않아요.'); return; }
+
+        const btn = document.getElementById('saveChangePwBtn');
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '변경 중...';
+        try {
+          const res = await postGasPayload({ action: 'changeSecret', secret: curPw, newSecret: newPw });
+          if (res && res.ok) {
+            setStoredSecret(newPw, Boolean(getSavedSecret()));
+            closeChangePw();
+            showToast('비밀번호를 변경했어요 🔒');
+          } else if (res && res.rateLimited) {
+            closeChangePw();
+            handleLockedResponse(res);
+          } else {
+            showErr((res && res.message) || '비밀번호 변경에 실패했어요.');
+          }
+        } catch (err) {
+          console.error('changeSecret error:', err);
+          showErr('비밀번호 변경 중 오류가 발생했어요.');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      });
+
+      document.getElementById('copyShortcutSecretBtn')?.addEventListener('click', () => {
+        const sec = getActiveSecret();
+        if (!sec) {
+          showToast('로그인된 비밀번호가 없어요.');
+          return;
+        }
+        copyText(sec);
+      });
+
+      document.getElementById('lockNowBtn')?.addEventListener('click', () => {
+        clearSensitiveLocalData();
+        renderAll();
+        showLockScreen('unlock', '안전하게 잠갔어요.');
+      });
+
+      ['txModal', 'budgetModal', 'importModal', 'recurringModal', 'changePwModal'].forEach(id => {
         document.getElementById(id)?.addEventListener('click', (e) => {
           if (e.target.id === id) e.target.classList.add('hidden');
         });
       });
 
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && Date.now() - lastSyncedAt > 5000) {
+        if (document.visibilityState === 'visible' && isUnlocked && getActiveSecret() && Date.now() - lastSyncedAt > 5000) {
           syncFromSheet({ silent: true });
         }
       });
@@ -2199,10 +2513,8 @@
       });
     }
 
-    loadState();
     bindEvents();
-    renderAll();
-    syncFromSheet({ silent: false });
+    initAuthFlow();
   </script>
 </body>
 </html>
