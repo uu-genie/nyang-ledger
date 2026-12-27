@@ -6,6 +6,8 @@ const SECRET_TOKEN = '';
 const PROP_SECRET_HASH = 'LEDGER_SECRET_HASH';
 const PROP_SECRET_SALT = 'LEDGER_SECRET_SALT';
 const PROP_SECRET_PLAIN = 'LEDGER_SECRET';
+const PROP_NAVER_CLIENT_ID = 'NAVER_CLIENT_ID';
+const PROP_NAVER_CLIENT_SECRET = 'NAVER_CLIENT_SECRET';
 const AUTH_MAX_FAILS = 5;
 const AUTH_LOCK_SECONDS = 300;
 const AUTH_FAIL_CACHE_KEY = 'nyang_auth_fail_count';
@@ -252,6 +254,7 @@ function handleApiRequest_(body) {
           id: parsedList.length > 1 ? ('tx_' + baseTs + '_' + i) : item.id
         });
         delete toSave._hasExplicitTime;
+        delete toSave._categorySource;
         const saved = appendTx_(toSave);
         savedList.push(saved);
         existingList.push(saved);
@@ -274,12 +277,16 @@ function handleApiRequest_(body) {
 
       if (savedList.length === 1 && skippedList.length === 0) {
         const saved = savedList[0];
+        const firstSrc = parsedList.find(p => p && p.merchant === saved.merchant && p.amount === saved.amount);
+        const catTag = firstSrc && firstSrc._categorySource === 'naver'
+          ? `${saved.category} · 네이버지도`
+          : saved.category;
         return {
           ok: true,
           skipped: false,
           addedCount: 1,
           skippedCount: 0,
-          message: `기록 완료: ${saved.merchant} ${saved.amount.toLocaleString()}원 (${saved.category})`,
+          message: `기록 완료: ${saved.merchant} ${saved.amount.toLocaleString()}원 (${catTag})`,
           tx: saved,
           transactions: savedList
         };
@@ -379,6 +386,22 @@ function handleApiRequest_(body) {
       return { ok, rules: getRulesList_() };
     }
 
+    if (action === 'setNaverApiConfig') {
+      return setNaverConfig_(req.clientId, req.clientSecret, Boolean(req.clear));
+    }
+
+    if (action === 'testNaverLookup') {
+      const query = String(req.query || '').trim();
+      if (!query) {
+        return { ok: false, message: '테스트할 상호명을 입력해 주세요.' };
+      }
+      const hasOverride = Boolean(String(req.clientId || '').trim() && String(req.clientSecret || '').trim());
+      const override = hasOverride
+        ? { clientId: String(req.clientId).trim(), clientSecret: String(req.clientSecret).trim() }
+        : null;
+      return lookupNaverLocalCategory_(query, override);
+    }
+
     return { ok: false, message: '알 수 없는 action입니다.' };
   } catch (err) {
     return { ok: false, message: String(err) };
@@ -425,6 +448,7 @@ function getAllData_(skipAutoRecurring) {
   }
   transactions.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
   const sheetUrl = typeof ss.getUrl === 'function' ? ss.getUrl() : '';
+  const naverCfg = getNaverConfig_();
   return {
     ok: true,
     budget: getBudget_(),
@@ -435,7 +459,9 @@ function getAllData_(skipAutoRecurring) {
     cardTargets: getCardTargets_(),
     fixedExcludedIds: getFixedExcluded_(),
     fixedIncludedIds: getFixedIncluded_(),
-    rules: getRulesList_()
+    rules: getRulesList_(),
+    naverApiConfigured: naverCfg.configured,
+    naverClientIdMask: naverCfg.maskedClientId
   };
 }
 
@@ -1763,6 +1789,7 @@ function parsePaymentTextServer_(raw, forcedSource, opts) {
   merchant = merchant.replace(/(\.{2,}|…)+$/g, '').trim().slice(0, 30) || '결제 내역';
 
   let category = findRuleCategory_(merchant);
+  let categorySource = '';
   if (!category) {
     if (type === 'income') category = '급여·수입';
     else if (/병원|약국|의원|치과|내과|이비인후과|소아과|한의원|피부과|안과|정형외과/.test(merchant)) category = '병원·의료';
@@ -1781,12 +1808,270 @@ function parsePaymentTextServer_(raw, forcedSource, opts) {
     else category = '기타';
   }
 
+  if (amount > 0 && category === '기타' && type === 'expense' && isNaverConfigured_()) {
+    const naverRes = lookupNaverLocalCategory_(merchant);
+    if (naverRes && naverRes.ok && naverRes.category) {
+      category = naverRes.category;
+      categorySource = 'naver';
+      try {
+        saveRule_(merchant, category);
+      } catch (e) {}
+    }
+  }
+
   return {
     id: 'tx_' + now.getTime(),
     date, time, type, amount, merchant, category, method, source,
     memo: '',
-    _hasExplicitTime: hasExplicitTime
+    _hasExplicitTime: hasExplicitTime,
+    _categorySource: categorySource
   };
+}
+
+function getNaverConfig_() {
+  const props = PropertiesService.getScriptProperties();
+  const clientId = String(props.getProperty(PROP_NAVER_CLIENT_ID) || '').trim();
+  const clientSecret = String(props.getProperty(PROP_NAVER_CLIENT_SECRET) || '').trim();
+  const configured = Boolean(clientId && clientSecret);
+  let maskedClientId = '';
+  if (clientId) {
+    maskedClientId = clientId.length > 4 ? (clientId.slice(0, 4) + '••••') : '••••';
+  }
+  return { clientId, clientSecret, configured, maskedClientId };
+}
+
+function isNaverConfigured_() {
+  return getNaverConfig_().configured;
+}
+
+function setNaverConfig_(clientId, clientSecret, clear) {
+  const props = PropertiesService.getScriptProperties();
+  const id = String(clientId || '').trim();
+  const secret = String(clientSecret || '').trim();
+  if (clear || (!id && !secret)) {
+    props.deleteProperty(PROP_NAVER_CLIENT_ID);
+    props.deleteProperty(PROP_NAVER_CLIENT_SECRET);
+    return { ok: true, naverApiConfigured: false, naverClientIdMask: '' };
+  }
+  const existing = getNaverConfig_();
+  const finalId = id || existing.clientId;
+  const finalSecret = secret || existing.clientSecret;
+  if (!finalId || !finalSecret) {
+    return { ok: false, message: 'Client ID와 Client Secret을 모두 입력해 주세요.' };
+  }
+  props.setProperty(PROP_NAVER_CLIENT_ID, finalId);
+  props.setProperty(PROP_NAVER_CLIENT_SECRET, finalSecret);
+  const updated = getNaverConfig_();
+  return {
+    ok: true,
+    naverApiConfigured: updated.configured,
+    naverClientIdMask: updated.maskedClientId
+  };
+}
+
+function stripHtmlTags_(str) {
+  return String(str || '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .trim();
+}
+
+function cleanNaverQuery_(merchant) {
+  const cleaned = String(merchant || '')
+    .replace(/(?:\(주\)|주식회사|㈜|\(유\)|유한회사|\(합\)|\(사\)|\(재\))/g, ' ')
+    .replace(/[()[\]{}·•*]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned || cleaned.length < 2) return '';
+  if (/^\d+$/.test(cleaned)) return '';
+  if (/^(?:결제\s*내역|계좌\s*이체|이체|현금|출금|입금|ATM|카카오페이|네이버페이|토스페이|삼성페이|애플페이|페이코|제로페이)$/i.test(cleaned)) {
+    return '';
+  }
+  return cleaned.slice(0, 30);
+}
+
+function mapNaverCategory_(naverCat) {
+  const c = String(naverCat || '').trim();
+  if (!c) return '';
+  // 세부 충돌 방지: 스터디카페->교육, 스포츠/골프용품->쇼핑, 동물병원/펫->생필품
+  if (/스터디카페|독서실|서점|도서|학원|교습소|학교|유치원|어린이집|교육|강의|어학|음악학원|미술학원|태권도/.test(c)) {
+    return '교육';
+  }
+  if (/스포츠용품|골프용품|아웃도어|의류|패션|신발|가방|액세서리|안경|시계|귀금속|백화점|아울렛|쇼핑몰|가전|전자|휴대폰|컴퓨터/.test(c)) {
+    return '쇼핑';
+  }
+  if (/동물병원|반려동물|애견|펫샵|생활용품|다이소|인테리어|가구|철물|문구|잡화|세탁|빨래|수선|열쇠/.test(c)) {
+    return '생필품';
+  }
+  if (/병원|의원|치과|내과|안과|피부과|정형외과|한의원|약국|건강검진|산부인과|소아과|이비인후과|외과|클리닉|보건소|의료/.test(c)) {
+    return '병원·의료';
+  }
+  if (/보드게임|만화방|만화카페|방탈출|키즈카페|골프|스크린골프|볼링|당구|노래방|영화관|극장|공연|전시|미술관|박물관|헬스|피트니스|필라테스|요가|수영|스포츠|체육|테니스|축구|풋살|캠핑|숙박|호텔|모텔|펜션|리조트|여행|놀이공원|오락|PC방|레저|낚시|등산|취미/i.test(c)) {
+    return '문화생활';
+  }
+  if (/카페|디저트|커피|베이커리|빵|도넛|아이스크림|빙수|찻집|와플|마카롱|주스/.test(c)) {
+    return '카페';
+  }
+  if (/편의점|슈퍼마켓|대형마트|마트|할인점|하이퍼마켓/.test(c)) {
+    return '편의점·마트';
+  }
+  if (/음식점|한식|중식|일식|양식|분식|패스트푸드|치킨|피자|고기|족발|보쌈|회|해물|국밥|국수|우동|라멘|초밥|돈가스|돈까스|버거|도시락|술집|호프|주점|이자카야|포장마차|뷔페|샤브샤브|찌개|찜|탕|구이|반찬|정육|수산|농산물|식료품|떡집/.test(c)) {
+    return '식비';
+  }
+  if (/미용실|헤어|네일|피부관리|에스테틱|왁싱|속눈썹|바버샵|이발|이용원|뷰티|화장품|메이크업|마사지|스파|사우나|목욕/.test(c)) {
+    return '미용';
+  }
+  if (/주유소|충전소|주차장|세차|정비|카센터|타이어|자동차|렌터카|교통|철도|버스|터미널|지하철|항공|택시|대리운전/.test(c)) {
+    return '교통';
+  }
+  if (/꽃집|화원|플라워|선물|예식장|웨딩|장례식장/.test(c)) {
+    return '선물·경조사';
+  }
+  if (/통신|대리점|인터넷|방송|미디어/.test(c)) {
+    return '구독·통신';
+  }
+  if (/보험|은행|금융|세무|관공서|행정|부동산|관리사무소/.test(c)) {
+    return '공과금';
+  }
+  return '';
+}
+
+function naverTitleMatchesQuery_(query, title) {
+  const nq = String(query || '').toLowerCase().replace(/\s+/g, '');
+  const nt = String(title || '').toLowerCase().replace(/\s+/g, '');
+  if (!nq || !nt) return false;
+  if (nt.includes(nq) || nq.includes(nt)) return true;
+  const tokens = String(query || '').toLowerCase().split(/\s+/).filter(t => t.length >= 2);
+  for (let i = 0; i < tokens.length; i++) {
+    if (nt.includes(tokens[i])) return true;
+  }
+  if (nq.length >= 3) {
+    let hits = 0;
+    const total = nq.length - 1;
+    for (let i = 0; i < total; i++) {
+      if (nt.includes(nq.slice(i, i + 2))) hits++;
+    }
+    if (hits >= 2 || (hits >= 1 && total <= 2)) return true;
+  }
+  return false;
+}
+
+function lookupNaverLocalCategory_(merchant, overrideCreds) {
+  const cfg = overrideCreds && overrideCreds.clientId && overrideCreds.clientSecret
+    ? { clientId: overrideCreds.clientId, clientSecret: overrideCreds.clientSecret, configured: true }
+    : getNaverConfig_();
+  if (!cfg.configured) {
+    return { ok: false, configured: false, category: '', message: '네이버 API 키가 설정되지 않았어요.' };
+  }
+  const query = cleanNaverQuery_(merchant);
+  if (!query) {
+    return { ok: false, configured: true, skipped: true, category: '', message: '검색할 수 없는 상호명이에요.' };
+  }
+  if (typeof UrlFetchApp === 'undefined') {
+    return { ok: false, configured: true, category: '', message: 'UrlFetchApp을 사용할 수 없는 환경이에요.' };
+  }
+  try {
+    const url = 'https://openapi.naver.com/v1/search/local.json?query='
+      + encodeURIComponent(query) + '&display=5&sort=random';
+    const res = UrlFetchApp.fetch(url, {
+      method: 'get',
+      headers: {
+        'X-Naver-Client-Id': cfg.clientId,
+        'X-Naver-Client-Secret': cfg.clientSecret
+      },
+      muteHttpExceptions: true
+    });
+    const status = res.getResponseCode();
+    if (status === 401 || status === 403) {
+      return {
+        ok: false,
+        configured: true,
+        status,
+        category: '',
+        message: '네이버 API 인증에 실패했어요. Client ID/Secret과 "검색" API 사용 설정을 확인해 주세요.'
+      };
+    }
+    if (status === 429) {
+      return { ok: false, configured: true, status, category: '', message: '오늘 네이버 API 호출 한도를 초과했어요.' };
+    }
+    if (status < 200 || status >= 300) {
+      return { ok: false, configured: true, status, category: '', message: `네이버 API 오류 (HTTP ${status})` };
+    }
+    const data = JSON.parse(res.getContentText() || '{}');
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (!items.length) {
+      return { ok: false, configured: true, query, category: '', message: `"${query}" 검색 결과가 없어요.` };
+    }
+
+    let picked = null;
+    for (let i = 0; i < items.length; i++) {
+      const title = stripHtmlTags_(items[i].title);
+      const naverCategory = String(items[i].category || '').trim();
+      const mapped = mapNaverCategory_(naverCategory);
+      if (mapped && naverTitleMatchesQuery_(query, title)) {
+        picked = {
+          title,
+          naverCategory,
+          address: String(items[i].roadAddress || items[i].address || '').trim(),
+          category: mapped
+        };
+        break;
+      }
+    }
+    if (!picked) {
+      for (let i = 0; i < items.length; i++) {
+        const title = stripHtmlTags_(items[i].title);
+        const naverCategory = String(items[i].category || '').trim();
+        const mapped = mapNaverCategory_(naverCategory);
+        if (mapped) {
+          picked = {
+            title,
+            naverCategory,
+            address: String(items[i].roadAddress || items[i].address || '').trim(),
+            category: mapped
+          };
+          break;
+        }
+      }
+    }
+    if (!picked) {
+      const firstTitle = stripHtmlTags_(items[0].title);
+      const firstCat = String(items[0].category || '').trim();
+      return {
+        ok: false,
+        configured: true,
+        query,
+        matchedTitle: firstTitle,
+        naverCategory: firstCat,
+        category: '',
+        message: `"${firstTitle}"(${firstCat || '업종 미상'})는 매핑할 카테고리가 없어요.`
+      };
+    }
+    return {
+      ok: true,
+      configured: true,
+      query,
+      matchedTitle: picked.title,
+      naverCategory: picked.naverCategory,
+      address: picked.address,
+      category: picked.category
+    };
+  } catch (err) {
+    const errStr = String(err || '');
+    if (/script\.external_request|권한|permission/i.test(errStr)) {
+      return {
+        ok: false,
+        configured: true,
+        category: '',
+        message: 'Apps Script 외부 연결 권한이 필요해요. Apps Script 편집기에서 setupSheet를 한 번 실행해 권한을 허용해 주세요.'
+      };
+    }
+    return { ok: false, configured: true, category: '', message: '네이버 지도 조회 중 오류: ' + errStr };
+  }
 }
 
 function formatDateValue(v) {

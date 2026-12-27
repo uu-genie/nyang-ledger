@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function loadGasRuntime(rulesRows = []) {
+function loadGasRuntime(rulesRows = [], urlFetchHandler = null) {
   const codePath = path.join(__dirname, '..', 'gas', 'Code.gs');
   const source = fs.readFileSync(codePath, 'utf8');
 
@@ -17,6 +17,7 @@ function loadGasRuntime(rulesRows = []) {
   };
   const propsStore = {};
   const cacheStore = {};
+  const fetchCalls = [];
 
   const makeSheet = (name) => ({
     getDataRange: () => ({
@@ -72,6 +73,20 @@ function loadGasRuntime(rulesRows = []) {
         remove: (k) => { delete cacheStore[k]; }
       })
     },
+    UrlFetchApp: {
+      fetch: (url, opts) => {
+        fetchCalls.push({ url, opts });
+        const result = typeof urlFetchHandler === 'function'
+          ? urlFetchHandler(url, opts)
+          : { status: 200, body: { items: [] } };
+        const status = result.status || 200;
+        const text = typeof result.body === 'string' ? result.body : JSON.stringify(result.body || {});
+        return {
+          getResponseCode: () => status,
+          getContentText: () => text
+        };
+      }
+    },
     Utilities: {
       DigestAlgorithm: { SHA_256: 'SHA_256' },
       Charset: { UTF_8: 'UTF_8' },
@@ -105,7 +120,8 @@ function loadGasRuntime(rulesRows = []) {
     HtmlService: {
       XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' }
     },
-    __propsStore: propsStore
+    __propsStore: propsStore,
+    __fetchCalls: fetchCalls
   };
 
   vm.createContext(sandbox);
@@ -648,6 +664,124 @@ test('고정비 수동 포함(setFixedIncluded) 및 Rules 직접 추가·수정�
   assert.equal(deleted.ok, true);
   assert.equal(deleted.rules.length, 0);
 });
+
+test('네이버 지도 업종 문자열이 냥냥 가계부 카테고리로 정확히 매핑된다', () => {
+  const gas = loadGasRuntime();
+  assert.equal(gas.mapNaverCategory_('카페,디저트>카페'), '카페');
+  assert.equal(gas.mapNaverCategory_('음식점>중식당'), '식비');
+  assert.equal(gas.mapNaverCategory_('스포츠,오락>스크린골프장'), '문화생활');
+  assert.equal(gas.mapNaverCategory_('쇼핑,유통>골프용품'), '쇼핑');
+  assert.equal(gas.mapNaverCategory_('교육,학문>스터디카페'), '교육');
+  assert.equal(gas.mapNaverCategory_('병원,의원>내과'), '병원·의료');
+  assert.equal(gas.mapNaverCategory_('생활,편의>동물병원'), '생필품');
+  assert.equal(gas.mapNaverCategory_('뷰티>미용실'), '미용');
+  assert.equal(gas.mapNaverCategory_('생활,편의>편의점'), '편의점·마트');
+  assert.equal(gas.mapNaverCategory_('교통,수송>주유소'), '교통');
+  assert.equal(gas.mapNaverCategory_('쇼핑,유통>꽃집,꽃배달'), '선물·경조사');
+});
+
+test('네이버 지도 API 설정·테스트 및 미등록 상호 자동 분류 + Rules 자동 학습이 정상 동작한다', () => {
+  const gas = loadGasRuntime([], (url, opts) => {
+    assert.equal(opts.headers['X-Naver-Client-Id'], 'naver_id_12345');
+    assert.equal(opts.headers['X-Naver-Client-Secret'], 'naver_secret_xyz');
+    const q = decodeURIComponent(new URL(url).searchParams.get('query') || '');
+    if (q === '잔걸음') {
+      return {
+        status: 200,
+        body: {
+          items: [
+            { title: '<b>잔걸음</b>', category: '카페,디저트>카페', roadAddress: '대구광역시 중구 동성로 12' }
+          ]
+        }
+      };
+    }
+    if (q === '비산루카스') {
+      return {
+        status: 200,
+        body: {
+          items: [
+            { title: '<b>루카스</b>커피 비산점', category: '카페,디저트>커피전문점', roadAddress: '대구광역시 서구 비산동 1' }
+          ]
+        }
+      };
+    }
+    return { status: 200, body: { items: [] } };
+  });
+
+  gas.apiCall({ action: 'setupSecret', newSecret: 'pw1234' });
+
+  // 초기 상태: 미설정
+  const initList = gas.apiCall({ action: 'list', secret: 'pw1234' });
+  assert.equal(initList.naverApiConfigured, false);
+  assert.equal(initList.naverClientIdMask, '');
+
+  // 저장 전 임시 키로 테스트 가능
+  const preTest = gas.apiCall({
+    action: 'testNaverLookup',
+    secret: 'pw1234',
+    query: '비산루카스',
+    clientId: 'naver_id_12345',
+    clientSecret: 'naver_secret_xyz'
+  });
+  assert.equal(preTest.ok, true);
+  assert.equal(preTest.category, '카페');
+  assert.equal(preTest.matchedTitle, '루카스커피 비산점');
+
+  // API 키 저장 — 응답/목록에 평문 Secret이나 전체 Client ID가 절대 노출되지 않아야 함
+  const saved = gas.apiCall({
+    action: 'setNaverApiConfig',
+    secret: 'pw1234',
+    clientId: 'naver_id_12345',
+    clientSecret: 'naver_secret_xyz'
+  });
+  assert.equal(saved.ok, true);
+  assert.equal(saved.naverApiConfigured, true);
+  assert.equal(saved.naverClientIdMask, 'nave••••');
+  assert.equal(JSON.stringify(saved).includes('naver_secret_xyz'), false);
+  assert.equal(JSON.stringify(saved).includes('naver_id_12345'), false);
+
+  const listAfterSave = gas.apiCall({ action: 'list', secret: 'pw1234' });
+  assert.equal(listAfterSave.naverApiConfigured, true);
+  assert.equal(listAfterSave.naverClientIdMask, 'nave••••');
+  assert.equal(JSON.stringify(listAfterSave).includes('naver_secret_xyz'), false);
+
+  // 1차 결제(미등록 상호 '잔걸음'): 네이버 지도 API로 '카페' 분류 + Rules 자동 학습
+  const callsBefore = gas.__fetchCalls.length;
+  const ingest1 = gas.apiCall({
+    action: 'ingest',
+    secret: 'pw1234',
+    source: 'sms',
+    rawText: '[Web발신]\n신한카드(1234) 승인 5,500원 12/27 10:15 잔걸음'
+  });
+  assert.equal(ingest1.ok, true);
+  assert.equal(ingest1.tx.merchant, '잔걸음');
+  assert.equal(ingest1.tx.category, '카페');
+  assert.ok(ingest1.message.includes('네이버지도'));
+  assert.equal(gas.__fetchCalls.length, callsBefore + 1);
+
+  // Rules에 자동 학습되었는지 확인
+  const listWithRule = gas.apiCall({ action: 'list', secret: 'pw1234' });
+  assert.ok(listWithRule.rules.some(r => r.keyword === '잔걸음' && r.category === '카페'));
+
+  // 2차 결제('잔걸음' 재방문): Rules에서 즉시 매칭되므로 네이버 API 호출 0회!
+  const callsBefore2 = gas.__fetchCalls.length;
+  const ingest2 = gas.apiCall({
+    action: 'ingest',
+    secret: 'pw1234',
+    source: 'sms',
+    rawText: '[Web발신]\n신한카드(1234) 승인 6,000원 12/27 15:20 잔걸음'
+  });
+  assert.equal(ingest2.ok, true);
+  assert.equal(ingest2.tx.category, '카페');
+  assert.equal(gas.__fetchCalls.length, callsBefore2);
+
+  // 연결 해제 시 상태 초기화
+  const cleared = gas.apiCall({ action: 'setNaverApiConfig', secret: 'pw1234', clear: true });
+  assert.equal(cleared.ok, true);
+  assert.equal(cleared.naverApiConfigured, false);
+  assert.equal(cleared.naverClientIdMask, '');
+});
+
 
 
 

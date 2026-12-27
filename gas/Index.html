@@ -522,6 +522,16 @@
             </div>
             <button id="openRulesModalBtn" type="button" class="text-[12px] font-bold px-3.5 py-1.5 rounded-xl bg-[#FFEDE2] text-[#D97040] active:scale-95 transition shrink-0">편집</button>
           </div>
+          <div class="flex items-center justify-between gap-2 py-1 border-t border-[#F4E8DC] pt-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[13px] font-bold text-[#3D2C24]">네이버 지도 자동 분류</span>
+                <span id="naverApiStatusBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F4EBE1] text-[#8C7263]">미설정</span>
+              </div>
+              <div id="naverApiDesc" class="text-[11.5px] text-[#8C7263] mt-0.5">규칙에 없는 새 가게를 네이버 지도로 검색해 자동 분류</div>
+            </div>
+            <button id="openNaverApiModalBtn" type="button" class="text-[12px] font-bold px-3.5 py-1.5 rounded-xl bg-[#FFF0E4] text-[#4E392E] active:scale-95 transition shrink-0">설정</button>
+          </div>
           <div class="flex items-center justify-between py-1 border-t border-[#F4E8DC] pt-3">
             <div>
               <div class="text-[13px] font-bold text-[#3D2C24]">다른 파일 가져오기</div>
@@ -895,6 +905,48 @@
     </div>
   </div>
 
+  <!-- Naver Local Search API Settings Modal -->
+  <div id="naverApiModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-[#FFFDF9] w-full max-w-[440px] max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5 space-y-3.5 fade-up shadow-2xl border-t-2 sm:border-2 border-[#F3E6D8]">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-[16px] font-extrabold text-[#3D2C24]">네이버 지도 자동 분류</h3>
+          <p class="text-[11px] text-[#8C7263] mt-0.5">네이버 지역 검색 API (무료 · 하루 25,000건)</p>
+        </div>
+        <button id="closeNaverApiModal" type="button" class="p-1.5 rounded-full hover:bg-[#FFEDE2] text-[#8C7263]" aria-label="닫기">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="rounded-2xl bg-[#FFF6EC] border border-[#F3E4D5] p-3 text-[11.5px] text-[#6E5446] leading-relaxed space-y-1">
+        <p>• 규칙(Rules)에 없는 새 가게가 결제되면 네이버 지도 업종을 조회해 자동 분류하고 <strong>Rules에도 자동 학습</strong>해요.</p>
+        <p>• 입력한 API 키는 브라우저가 아니라 <strong>내 구글 Apps Script 서버</strong>에만 안전하게 저장돼요.</p>
+      </div>
+      <div class="space-y-2.5">
+        <div>
+          <label for="naverClientIdInput" class="block text-[11.5px] font-bold text-[#6E5446] mb-1">Client ID</label>
+          <input id="naverClientIdInput" type="text" autocomplete="off" class="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-[#EBDCCB] text-[13px] font-semibold outline-none focus:border-[#EE8959]" placeholder="네이버 개발자센터 Client ID 입력" />
+        </div>
+        <div>
+          <label for="naverClientSecretInput" class="block text-[11.5px] font-bold text-[#6E5446] mb-1">Client Secret</label>
+          <input id="naverClientSecretInput" type="password" autocomplete="off" class="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-[#EBDCCB] text-[13px] font-semibold outline-none focus:border-[#EE8959]" placeholder="네이버 개발자센터 Client Secret 입력" />
+        </div>
+        <p id="naverApiSavedHint" class="hidden text-[11px] font-semibold text-[#3F8D65]"></p>
+      </div>
+      <div class="rounded-2xl bg-[#FFFDF9] border border-[#EFE2D5] p-3 space-y-2">
+        <div class="text-[12px] font-extrabold text-[#3D2C24]">실시간 분류 테스트</div>
+        <div class="flex gap-1.5">
+          <input id="naverTestQueryInput" type="text" maxlength="30" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#FFF7EE] border border-[#F0E3D6] text-[12.5px] font-semibold outline-none focus:border-[#EE8959] focus:bg-white" placeholder="상호명 (예: 잔걸음, 비산루카스)" />
+          <button id="naverTestBtn" type="button" class="px-3.5 py-2 rounded-xl bg-[#FFEDE2] text-[#D97040] text-[12px] font-extrabold active:scale-95 transition shrink-0">테스트</button>
+        </div>
+        <div id="naverTestResult" class="hidden rounded-xl p-2.5 text-[11.5px] leading-relaxed"></div>
+      </div>
+      <div class="flex items-center gap-2 pt-1">
+        <button id="clearNaverApiBtn" type="button" class="hidden px-3.5 py-2.5 rounded-2xl bg-[#FDECEC] text-[#D14E4E] text-[12.5px] font-extrabold active:scale-95 transition shrink-0">연결 해제</button>
+        <button id="saveNaverApiBtn" type="button" class="flex-1 py-2.5 rounded-2xl bg-[#4E392E] text-[#FFFBF6] text-[13px] font-extrabold active:scale-[0.98] transition">저장하기</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Full-screen Lock / First-time Password Setup Overlay -->
   <div id="lockScreen" class="fixed inset-0 z-[100] bg-[#FFF7EE] flex items-center justify-center p-5">
     <div class="w-full max-w-[360px] bg-[#FFFDF9] rounded-3xl p-6 space-y-4 shadow-xl border-2 border-[#F3E6D8] fade-up text-center">
@@ -1042,6 +1094,8 @@
       fixedExcludedIds: [],
       fixedIncludedIds: [],
       rules: [],
+      naverApiConfigured: false,
+      naverClientIdMask: '',
       rulesSearch: '',
       rulesLimit: 60,
       showFixedDetail: false,
@@ -1112,6 +1166,8 @@
       state.fixedExcludedIds = [];
       state.fixedIncludedIds = [];
       state.rules = [];
+      state.naverApiConfigured = false;
+      state.naverClientIdMask = '';
       state.sheetUrl = '';
       try {
         localStorage.removeItem(SECRET_STORAGE_KEY);
@@ -1236,6 +1292,12 @@
       }
       if (Array.isArray(res.rules)) {
         state.rules = res.rules;
+      }
+      if (typeof res.naverApiConfigured === 'boolean') {
+        state.naverApiConfigured = res.naverApiConfigured;
+      }
+      if (typeof res.naverClientIdMask === 'string') {
+        state.naverClientIdMask = res.naverClientIdMask;
       }
       saveState();
       renderAll();
@@ -1370,6 +1432,14 @@
       return postGasPayload({ action: 'deleteRule', keyword });
     }
 
+    async function saveNaverApiConfigToSheet(clientId, clientSecret, clear = false) {
+      return postGasPayload({ action: 'setNaverApiConfig', clientId, clientSecret, clear });
+    }
+
+    async function testNaverLookupInSheet(query, clientId = '', clientSecret = '') {
+      return postGasPayload({ action: 'testNaverLookup', query, clientId, clientSecret });
+    }
+
     let homeDonutChart = null;
     let weeklyBarChart = null;
     let annualTrendChart = null;
@@ -1399,6 +1469,12 @@
           if (Array.isArray(parsed.rules)) {
             state.rules = parsed.rules;
           }
+          if (typeof parsed.naverApiConfigured === 'boolean') {
+            state.naverApiConfigured = parsed.naverApiConfigured;
+          }
+          if (typeof parsed.naverClientIdMask === 'string') {
+            state.naverClientIdMask = parsed.naverClientIdMask;
+          }
         }
       } catch (e) {}
     }
@@ -1414,6 +1490,8 @@
           fixedExcludedIds: state.fixedExcludedIds,
           fixedIncludedIds: state.fixedIncludedIds,
           rules: state.rules,
+          naverApiConfigured: state.naverApiConfigured,
+          naverClientIdMask: state.naverClientIdMask,
           transactions: state.transactions
         }));
       } catch (e) {}
@@ -2411,6 +2489,22 @@
       if (rulesCountEl) {
         const cnt = Array.isArray(state.rules) ? state.rules.length : 0;
         rulesCountEl.textContent = `등록된 규칙 ${cnt.toLocaleString()}개`;
+      }
+      const naverBadge = document.getElementById('naverApiStatusBadge');
+      const naverDesc = document.getElementById('naverApiDesc');
+      if (naverBadge) {
+        if (state.naverApiConfigured) {
+          naverBadge.textContent = '연결됨';
+          naverBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E6F6EE] text-[#3F8D65]';
+        } else {
+          naverBadge.textContent = '미설정';
+          naverBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F4EBE1] text-[#8C7263]';
+        }
+      }
+      if (naverDesc) {
+        naverDesc.textContent = state.naverApiConfigured
+          ? `연결됨${state.naverClientIdMask ? ` (${state.naverClientIdMask})` : ''} · 새 가게 자동 분류 & 규칙 학습`
+          : '규칙에 없는 새 가게를 네이버 지도로 검색해 자동 분류';
       }
 
       const chipsEl = document.getElementById('paymentMethodChips');
@@ -4174,7 +4268,190 @@
         );
       });
 
-      ['txModal', 'budgetModal', 'importModal', 'recurringModal', 'changePwModal', 'cardTargetModal', 'rulesModal'].forEach(id => {
+      const closeNaverApiModal = () => {
+        document.getElementById('naverApiModal')?.classList.add('hidden');
+      };
+      const syncNaverModalUI = () => {
+        const hintEl = document.getElementById('naverApiSavedHint');
+        const clearBtn = document.getElementById('clearNaverApiBtn');
+        if (hintEl) {
+          if (state.naverApiConfigured) {
+            hintEl.textContent = `현재 키가 안전하게 저장되어 있어요${state.naverClientIdMask ? ` (Client ID: ${state.naverClientIdMask})` : ''}. 변경할 때만 새로 입력해 주세요.`;
+            hintEl.classList.remove('hidden');
+          } else {
+            hintEl.textContent = '';
+            hintEl.classList.add('hidden');
+          }
+        }
+        if (clearBtn) {
+          clearBtn.classList.toggle('hidden', !state.naverApiConfigured);
+        }
+      };
+      document.getElementById('openNaverApiModalBtn')?.addEventListener('click', () => {
+        const idInp = document.getElementById('naverClientIdInput');
+        const secInp = document.getElementById('naverClientSecretInput');
+        const resEl = document.getElementById('naverTestResult');
+        if (idInp) idInp.value = '';
+        if (secInp) secInp.value = '';
+        if (resEl) {
+          resEl.innerHTML = '';
+          resEl.classList.add('hidden');
+        }
+        syncNaverModalUI();
+        document.getElementById('naverApiModal')?.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById('closeNaverApiModal')?.addEventListener('click', closeNaverApiModal);
+      const runNaverLookupTest = async () => {
+        const qInp = document.getElementById('naverTestQueryInput');
+        const idInp = document.getElementById('naverClientIdInput');
+        const secInp = document.getElementById('naverClientSecretInput');
+        const btn = document.getElementById('naverTestBtn');
+        const resEl = document.getElementById('naverTestResult');
+        const query = String(qInp?.value || '').trim();
+        if (!query) {
+          showToast('테스트할 상호명을 입력해 주세요.');
+          return;
+        }
+        const cid = String(idInp?.value || '').trim();
+        const csec = String(secInp?.value || '').trim();
+        if (!state.naverApiConfigured && (!cid || !csec)) {
+          showToast('먼저 Client ID와 Client Secret을 입력해 주세요.');
+          return;
+        }
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = '조회 중...';
+        }
+        if (resEl) {
+          resEl.className = 'rounded-xl p-2.5 text-[11.5px] leading-relaxed bg-[#FFF7EE] text-[#8C7263]';
+          resEl.textContent = `"${query}" 네이버 지도 검색 중...`;
+          resEl.classList.remove('hidden');
+        }
+        try {
+          const res = await testNaverLookupInSheet(query, cid, csec);
+          if (res && res.locked) {
+            closeNaverApiModal();
+            handleLockedResponse(res);
+            return;
+          }
+          if (res && res.ok && res.category) {
+            if (resEl) {
+              resEl.className = 'rounded-xl p-2.5 text-[11.5px] leading-relaxed bg-[#EBF8F1] text-[#2F6D4F] border border-[#CDEBD9]';
+              resEl.innerHTML = `
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-extrabold truncate">${escapeHtml(res.matchedTitle || query)}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-[#3F8D65] text-white text-[10.5px] font-extrabold shrink-0">${escapeHtml(res.category)}</span>
+                </div>
+                <div class="text-[10.5px] opacity-85 mt-1">네이버 업종: ${escapeHtml(res.naverCategory || '-')}</div>
+                ${res.address ? `<div class="text-[10.5px] opacity-75 truncate mt-0.5">${escapeHtml(res.address)}</div>` : ''}
+              `;
+            }
+          } else {
+            const msg = (res && res.message) || '분류 결과를 찾지 못했어요.';
+            if (resEl) {
+              resEl.className = 'rounded-xl p-2.5 text-[11.5px] leading-relaxed bg-[#FDECEC] text-[#B84141] border border-[#F8D0D0]';
+              resEl.textContent = msg;
+            }
+          }
+        } catch (err) {
+          console.error('testNaverLookup error:', err);
+          if (resEl) {
+            resEl.className = 'rounded-xl p-2.5 text-[11.5px] leading-relaxed bg-[#FDECEC] text-[#B84141] border border-[#F8D0D0]';
+            resEl.textContent = '조회 중 네트워크 오류가 발생했어요.';
+          }
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '테스트';
+          }
+        }
+      };
+      document.getElementById('naverTestBtn')?.addEventListener('click', runNaverLookupTest);
+      document.getElementById('naverTestQueryInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          runNaverLookupTest();
+        }
+      });
+      document.getElementById('saveNaverApiBtn')?.addEventListener('click', async () => {
+        const idInp = document.getElementById('naverClientIdInput');
+        const secInp = document.getElementById('naverClientSecretInput');
+        const btn = document.getElementById('saveNaverApiBtn');
+        const cid = String(idInp?.value || '').trim();
+        const csec = String(secInp?.value || '').trim();
+        if (!cid && !csec) {
+          if (state.naverApiConfigured) {
+            closeNaverApiModal();
+            showToast('기존 네이버 API 키를 유지했어요.');
+          } else {
+            showToast('Client ID와 Client Secret을 모두 입력해 주세요.');
+          }
+          return;
+        }
+        if (!state.naverApiConfigured && (!cid || !csec)) {
+          showToast('Client ID와 Client Secret을 모두 입력해 주세요.');
+          return;
+        }
+        if (btn) btn.disabled = true;
+        try {
+          const res = await saveNaverApiConfigToSheet(cid, csec, false);
+          if (res && res.locked) {
+            closeNaverApiModal();
+            handleLockedResponse(res);
+            return;
+          }
+          if (res && res.ok) {
+            state.naverApiConfigured = Boolean(res.naverApiConfigured);
+            state.naverClientIdMask = String(res.naverClientIdMask || '');
+            saveState();
+            renderSettings();
+            syncNaverModalUI();
+            if (idInp) idInp.value = '';
+            if (secInp) secInp.value = '';
+            setSyncUI('ok');
+            showToast('네이버 지도 API 키를 안전하게 저장했어요 🐾');
+          } else {
+            showToast((res && res.message) || 'API 키 저장에 실패했어요.');
+          }
+        } catch (err) {
+          console.error('saveNaverApiConfig error:', err);
+          showToast('API 키 저장 중 오류가 발생했어요.');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+      document.getElementById('clearNaverApiBtn')?.addEventListener('click', async () => {
+        const btn = document.getElementById('clearNaverApiBtn');
+        if (btn) btn.disabled = true;
+        try {
+          const res = await saveNaverApiConfigToSheet('', '', true);
+          if (res && res.locked) {
+            closeNaverApiModal();
+            handleLockedResponse(res);
+            return;
+          }
+          if (res && res.ok) {
+            state.naverApiConfigured = false;
+            state.naverClientIdMask = '';
+            saveState();
+            renderSettings();
+            syncNaverModalUI();
+            closeNaverApiModal();
+            setSyncUI('ok');
+            showToast('네이버 지도 자동 분류 연결을 해제했어요.');
+          } else {
+            showToast((res && res.message) || '연결 해제에 실패했어요.');
+          }
+        } catch (err) {
+          console.error('clearNaverApiConfig error:', err);
+          showToast('연결 해제 중 오류가 발생했어요.');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+
+      ['txModal', 'budgetModal', 'importModal', 'recurringModal', 'changePwModal', 'cardTargetModal', 'rulesModal', 'naverApiModal'].forEach(id => {
         document.getElementById(id)?.addEventListener('click', (e) => {
           if (e.target.id === id) e.target.classList.add('hidden');
         });
