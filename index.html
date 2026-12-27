@@ -238,7 +238,7 @@
       <!-- HISTORY VIEW -->
       <section id="view-history" class="hidden space-y-3 fade-up">
         <!-- Monthly Calendar Card -->
-        <div class="card p-3.5 space-y-2.5">
+        <div id="historyCalendarCard" class="card p-3.5 space-y-2.5">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1">
               <button id="histPrevMonth" type="button" class="p-1 rounded-full hover:bg-[#FFEDE2] text-[#8C7263]" aria-label="이전 달">
@@ -293,13 +293,30 @@
         <div class="card p-3.5 space-y-2.5">
           <div class="relative">
             <i data-lucide="search" class="w-4 h-4 text-[#A48B7C] absolute left-3 top-1/2 -translate-y-1/2"></i>
-            <input id="searchInput" type="text" placeholder="가맹점, 카드, 카테고리 검색..." class="w-full pl-9 pr-3 py-2 text-[13px] bg-[#FFF7EE] rounded-2xl border border-[#F0E3D6] focus:border-[#EE8959] focus:bg-white outline-none transition" />
+            <input id="searchInput" type="text" placeholder="가맹점, 카드, 카테고리, 메모 검색..." class="w-full pl-9 pr-9 py-2 text-[13px] bg-[#FFF7EE] rounded-2xl border border-[#F0E3D6] focus:border-[#EE8959] focus:bg-white outline-none transition" />
+            <button id="clearSearchBtn" type="button" class="hidden p-1 rounded-full text-[#A48B7C] hover:bg-[#FFEDE2] absolute right-2 top-1/2 -translate-y-1/2" aria-label="검색어 지우기">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
           </div>
-          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="typeFilters">
-            <button type="button" data-type="all" class="chip active shrink-0 px-3 py-1 rounded-full text-[12px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446]">전체</button>
-            <button type="button" data-type="expense" class="chip shrink-0 px-3 py-1 rounded-full text-[12px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446]">지출</button>
-            <button type="button" data-type="income" class="chip shrink-0 px-3 py-1 rounded-full text-[12px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446]">수입</button>
-            <button type="button" data-type="refund" class="chip shrink-0 px-3 py-1 rounded-full text-[12px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446]">취소</button>
+          <div class="flex items-center justify-between gap-2">
+            <div class="inline-flex items-center gap-1 bg-[#FFF7EE] p-1 rounded-2xl border border-[#F0E3D6]" id="scopeFilters">
+              <button type="button" data-scope="month" class="chip active px-2.5 py-1 rounded-xl text-[11.5px] font-bold text-[#6E5446] transition">이번 달</button>
+              <button type="button" data-scope="year" id="scopeYearBtn" class="chip px-2.5 py-1 rounded-xl text-[11.5px] font-bold text-[#6E5446] transition">올해</button>
+              <button type="button" data-scope="all" class="chip px-2.5 py-1 rounded-xl text-[11.5px] font-bold text-[#6E5446] transition">전체 기간</button>
+            </div>
+            <div class="flex gap-1 overflow-x-auto no-scrollbar" id="typeFilters">
+              <button type="button" data-type="all" class="chip active shrink-0 px-2.5 py-1 rounded-full text-[11.5px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446]">전체</button>
+              <button type="button" data-type="expense" class="chip shrink-0 px-2.5 py-1 rounded-full text-[11.5px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446]">지출</button>
+              <button type="button" data-type="income" class="chip shrink-0 px-2.5 py-1 rounded-full text-[11.5px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446]">수입</button>
+              <button type="button" data-type="refund" class="chip shrink-0 px-2.5 py-1 rounded-full text-[11.5px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446]">취소</button>
+            </div>
+          </div>
+          <div id="historySummaryBar" class="hidden rounded-2xl bg-[#FFF6EC] border border-[#F2DFCE] px-3 py-2.5 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span id="historySummaryLabel" class="text-[12px] font-extrabold text-[#4E392E] truncate"></span>
+              <span id="historySummaryCount" class="text-[11.5px] font-bold text-[#D97040] bg-[#FFEDE2] px-2 py-0.5 rounded-full shrink-0 num">0건</span>
+            </div>
+            <div id="historySummaryTotals" class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] font-bold num"></div>
           </div>
         </div>
         <div id="groupedTxList" class="space-y-3"></div>
@@ -315,6 +332,16 @@
           <div class="relative h-52">
             <canvas id="weeklyBarChart"></canvas>
           </div>
+        </div>
+
+        <div class="card p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-[15px] font-extrabold text-[#3D2C24]">카드 · 결제수단별 지출 & 실적</h2>
+              <p class="text-[11px] text-[#8C7263] mt-0.5">목표 실적을 입력하면 남은 금액을 바로 계산해 드려요</p>
+            </div>
+          </div>
+          <div id="statsMethodList" class="space-y-3"></div>
         </div>
 
         <div class="card p-4">
@@ -699,6 +726,34 @@
     </div>
   </div>
 
+  <!-- Card Target Modal -->
+  <div id="cardTargetModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-[#FFFDF9] w-full max-w-[350px] rounded-3xl p-5 space-y-3.5 fade-up shadow-2xl border-2 border-[#F3E6D8]">
+      <div class="flex items-center justify-between">
+        <h3 id="cardTargetTitle" class="text-[16px] font-extrabold text-[#3D2C24]">카드 목표 실적</h3>
+        <button id="closeCardTargetModal" type="button" class="p-1.5 rounded-full hover:bg-[#FFEDE2] text-[#8C7263]" aria-label="닫기">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-2.5 text-[13px]">
+        <div>
+          <label class="text-[11px] font-bold text-[#8C7263]">월 목표 실적 (원)</label>
+          <input id="cardTargetInput" type="number" inputmode="numeric" min="0" step="10000" class="w-full mt-1 px-3.5 py-2.5 rounded-2xl bg-white border border-[#EBDCCB] font-extrabold text-[16px] num outline-none focus:border-[#EE8959]" placeholder="예: 300000" />
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" data-quick-target="300000" class="quick-target-btn px-3 py-1.5 rounded-xl bg-[#FFF0E4] text-[#4E392E] text-[12px] font-bold active:scale-95 transition">30만원</button>
+          <button type="button" data-quick-target="500000" class="quick-target-btn px-3 py-1.5 rounded-xl bg-[#FFF0E4] text-[#4E392E] text-[12px] font-bold active:scale-95 transition">50만원</button>
+          <button type="button" data-quick-target="700000" class="quick-target-btn px-3 py-1.5 rounded-xl bg-[#FFF0E4] text-[#4E392E] text-[12px] font-bold active:scale-95 transition">70만원</button>
+          <button type="button" data-quick-target="1000000" class="quick-target-btn px-3 py-1.5 rounded-xl bg-[#FFF0E4] text-[#4E392E] text-[12px] font-bold active:scale-95 transition">100만원</button>
+        </div>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button id="clearCardTargetBtn" type="button" class="px-4 py-2.5 rounded-2xl bg-[#FFF0F0] text-[#E05A5A] font-bold text-[13px] active:scale-95 transition">해제</button>
+        <button id="saveCardTargetBtn" type="button" class="flex-1 py-2.5 rounded-2xl bg-[#4E392E] text-[#FFFBF6] font-extrabold text-[13px] active:scale-[0.98] transition">저장하기</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Full-screen Lock / First-time Password Setup Overlay -->
   <div id="lockScreen" class="fixed inset-0 z-[100] bg-[#FFF7EE] flex items-center justify-center p-5">
     <div class="w-full max-w-[360px] bg-[#FFFDF9] rounded-3xl p-6 space-y-4 shadow-xl border-2 border-[#F3E6D8] fade-up text-center">
@@ -842,11 +897,15 @@
       pendingImport: [],
       recurring: [],
       paymentMethods: DEFAULT_PAYMENT_METHODS.slice(),
+      cardTargets: {},
+      editingCardTarget: null,
       editingRecId: null,
       recModalType: 'expense',
       transactions: [],
       histType: 'all',
       histSource: 'all',
+      histScope: 'month',
+      histLimit: 80,
       selectedDate: null,
       search: '',
       editingId: null,
@@ -900,6 +959,7 @@
       isUnlocked = false;
       state.transactions = [];
       state.recurring = [];
+      state.cardTargets = {};
       state.sheetUrl = '';
       try {
         localStorage.removeItem(SECRET_STORAGE_KEY);
@@ -1012,6 +1072,9 @@
       if (Array.isArray(res.recurring)) state.recurring = res.recurring;
       if (Array.isArray(res.paymentMethods) && res.paymentMethods.length) {
         state.paymentMethods = res.paymentMethods;
+      }
+      if (res.cardTargets && typeof res.cardTargets === 'object' && !Array.isArray(res.cardTargets)) {
+        state.cardTargets = res.cardTargets;
       }
       saveState();
       renderAll();
@@ -1126,6 +1189,10 @@
       return postGasPayload({ action: 'syncRules', minVisits, includeDefaults });
     }
 
+    async function saveCardTargetsToSheet(cardTargets) {
+      return postGasPayload({ action: 'setCardTargets', cardTargets });
+    }
+
     let homeDonutChart = null;
     let weeklyBarChart = null;
 
@@ -1142,6 +1209,9 @@
           if (Array.isArray(parsed.paymentMethods) && parsed.paymentMethods.length) {
             state.paymentMethods = parsed.paymentMethods;
           }
+          if (parsed.cardTargets && typeof parsed.cardTargets === 'object' && !Array.isArray(parsed.cardTargets)) {
+            state.cardTargets = parsed.cardTargets;
+          }
         }
       } catch (e) {}
     }
@@ -1153,6 +1223,7 @@
           sheetUrl: state.sheetUrl,
           recurring: state.recurring,
           paymentMethods: state.paymentMethods,
+          cardTargets: state.cardTargets,
           transactions: state.transactions
         }));
       } catch (e) {}
@@ -1455,11 +1526,38 @@
 
     function renderHistory() {
       document.getElementById('histMonthLabel').textContent = getMonthLabel();
-      if (state.selectedDate && !state.selectedDate.startsWith(getMonthPrefix())) {
+      const scopeYearBtn = document.getElementById('scopeYearBtn');
+      if (scopeYearBtn) scopeYearBtn.textContent = `${state.year}년`;
+
+      const scope = state.histScope || 'month';
+      document.querySelectorAll('#scopeFilters .chip').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.scope === scope);
+      });
+
+      const calCard = document.getElementById('historyCalendarCard');
+      if (calCard) calCard.classList.toggle('hidden', scope !== 'month');
+
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (clearBtn) clearBtn.classList.toggle('hidden', !state.search);
+
+      if (scope !== 'month' || (state.selectedDate && !state.selectedDate.startsWith(getMonthPrefix()))) {
         state.selectedDate = null;
       }
 
-      let list = getMonthTransactions();
+      let list;
+      if (scope === 'month') {
+        list = getMonthTransactions();
+      } else if (scope === 'year') {
+        const yPref = `${state.year}-`;
+        list = state.transactions
+          .filter(t => (t.date || '').startsWith(yPref))
+          .sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')));
+      } else {
+        list = state.transactions
+          .slice()
+          .sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')));
+      }
+
       if (state.histType !== 'all') list = list.filter(t => t.type === state.histType);
       if (state.histSource !== 'all') list = list.filter(t => (t.source || 'manual') === state.histSource);
       const q = state.search.trim().toLowerCase();
@@ -1472,22 +1570,49 @@
         );
       }
 
-      renderHistoryCalendar(list);
+      if (scope === 'month') {
+        renderHistoryCalendar(list);
+      }
 
-      const displayList = state.selectedDate
+      const displayList = (scope === 'month' && state.selectedDate)
         ? list.filter(t => t.date === state.selectedDate)
         : list;
 
-      const grouped = {};
-      for (const t of displayList) {
-        if (!grouped[t.date]) grouped[t.date] = [];
-        grouped[t.date].push(t);
+      // 검색어·기간·유형 필터가 적용된 경우 상단에 합계 요약 바 표시
+      const summaryBar = document.getElementById('historySummaryBar');
+      const showSummary = Boolean(q || scope !== 'month' || state.histType !== 'all');
+      if (summaryBar) {
+        if (showSummary) {
+          const scopeLabel = scope === 'all' ? '전체 기간' : (scope === 'year' ? `${state.year}년` : getMonthLabel());
+          const typeLabel = state.histType === 'expense' ? '지출' : (state.histType === 'income' ? '수입' : (state.histType === 'refund' ? '취소' : ''));
+          const titleParts = [];
+          if (q) titleParts.push(`'${state.search.trim()}'`);
+          titleParts.push(scopeLabel);
+          if (typeLabel) titleParts.push(typeLabel);
+          document.getElementById('historySummaryLabel').textContent = titleParts.join(' · ');
+          document.getElementById('historySummaryCount').textContent = `${displayList.length.toLocaleString()}건`;
+
+          const sums = computeTotals(displayList);
+          const totalSpans = [];
+          if (sums.expense > 0 || (sums.income === 0 && sums.refund === 0)) {
+            totalSpans.push(`<span class="text-[#3D2C24]">지출 <strong class="text-[#D97040]">-${fmtKRW(sums.expense)}</strong></span>`);
+          }
+          if (sums.income > 0) {
+            totalSpans.push(`<span class="text-[#3D2C24]">수입 <strong class="text-[#459A6E]">+${fmtKRW(sums.income)}</strong></span>`);
+          }
+          if (sums.refund > 0) {
+            totalSpans.push(`<span class="text-[#3D2C24]">취소 <strong class="text-[#5D8FB8]">+${fmtKRW(sums.refund)}</strong></span>`);
+          }
+          document.getElementById('historySummaryTotals').innerHTML = totalSpans.join('');
+          summaryBar.classList.remove('hidden');
+        } else {
+          summaryBar.classList.add('hidden');
+        }
       }
 
-      const dates = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
       const container = document.getElementById('groupedTxList');
-      if (!dates.length) {
-        if (state.selectedDate) {
+      if (!displayList.length) {
+        if (scope === 'month' && state.selectedDate) {
           container.innerHTML = `
             <div class="card p-7 text-center space-y-3">
               <div class="text-[13px] font-bold text-[#8C7263]">${formatKoreanDate(state.selectedDate)} 기록이 아직 없어요 🐾</div>
@@ -1502,34 +1627,71 @@
         return;
       }
 
-      container.innerHTML = dates.map(d => {
+      const limit = scope === 'month' ? displayList.length : Math.max(80, state.histLimit || 80);
+      const visibleList = displayList.slice(0, limit);
+      const remaining = displayList.length - visibleList.length;
+
+      const grouped = {};
+      for (const t of visibleList) {
+        if (!grouped[t.date]) grouped[t.date] = [];
+        grouped[t.date].push(t);
+      }
+
+      const dates = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
+      const includeYear = scope !== 'month';
+
+      let html = dates.map(d => {
         const items = grouped[d];
         const daySum = items.reduce((s, t) => t.type === 'expense' ? s + t.amount : (t.type === 'refund' ? s - t.amount : s), 0);
         return `
           <div class="card p-4">
             <div class="flex items-center justify-between pb-2 mb-1 border-b border-[#F5EBE0]">
-              <span class="text-[12.5px] font-bold text-[#6E5446]">${formatKoreanDate(d)}</span>
+              <span class="text-[12.5px] font-bold text-[#6E5446]">${formatKoreanDate(d, includeYear)}</span>
               <span class="text-[12px] font-extrabold num ${daySum > 0 ? 'text-[#3D2C24]' : 'text-[#8C7263]'}">${daySum > 0 ? '-' + fmtKRW(daySum) : fmtKRW(0)}</span>
             </div>
-            <div class="divide-y divide-[#FAF3EB]">${items.map(renderTxRow).join('')}</div>
+            <div class="divide-y divide-[#FAF3EB]">${items.map(t => renderTxRow(t)).join('')}</div>
           </div>
         `;
       }).join('');
+
+      if (remaining > 0) {
+        html += `
+          <button type="button" id="loadMoreHistoryBtn" class="w-full py-3 rounded-2xl bg-[#FFF0E4] text-[#4E392E] text-[13px] font-extrabold border border-[#F0D8C4] active:scale-[0.98] transition">
+            더 보기 (남은 ${remaining.toLocaleString()}건)
+          </button>
+        `;
+      }
+      container.innerHTML = html;
     }
 
-    function formatKoreanDate(iso) {
+    function formatKoreanDate(iso, includeYear = false) {
       if (!iso) return '';
       const parts = iso.split('-');
       if (parts.length !== 3) return iso;
       const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
       const wk = ['일', '월', '화', '수', '목', '금', '토'][dt.getDay()];
-      return `${Number(parts[1])}월 ${Number(parts[2])}일 (${wk})`;
+      return includeYear
+        ? `${parts[0]}년 ${Number(parts[1])}월 ${Number(parts[2])}일 (${wk})`
+        : `${Number(parts[1])}월 ${Number(parts[2])}일 (${wk})`;
+    }
+
+    function openCardTargetModal(methodName) {
+      state.editingCardTarget = methodName;
+      const modal = document.getElementById('cardTargetModal');
+      const title = document.getElementById('cardTargetTitle');
+      const input = document.getElementById('cardTargetInput');
+      const cur = Number((state.cardTargets || {})[methodName]) || 0;
+      if (title) title.textContent = `${methodName} 월 목표 실적`;
+      if (input) input.value = cur > 0 ? cur : '';
+      modal?.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+      setTimeout(() => input?.focus(), 60);
     }
 
     function renderStats() {
       document.getElementById('statsMonthTag').textContent = getMonthLabel();
       const list = getMonthTransactions();
-      const { expense, byCat, bySource } = computeTotals(list);
+      const { expense, byCat } = computeTotals(list);
 
       const weeks = [0, 0, 0, 0];
       for (const t of list) {
@@ -1570,6 +1732,78 @@
           }
         }
       });
+
+      // 카드 · 결제수단별 지출 & 목표 실적 게이지
+      const methodMap = {};
+      for (const t of list) {
+        const m = String(t.method || '기타 결제').trim() || '기타 결제';
+        const amt = Number(t.amount) || 0;
+        if (t.type === 'expense') {
+          if (!methodMap[m]) methodMap[m] = { spent: 0, count: 0 };
+          methodMap[m].spent += amt;
+          methodMap[m].count += 1;
+        } else if (t.type === 'refund') {
+          if (!methodMap[m]) methodMap[m] = { spent: 0, count: 0 };
+          methodMap[m].spent = Math.max(0, methodMap[m].spent - amt);
+        }
+      }
+      const targets = state.cardTargets || {};
+      Object.keys(targets).forEach(m => {
+        if (Number(targets[m]) > 0 && !methodMap[m]) {
+          methodMap[m] = { spent: 0, count: 0 };
+        }
+      });
+
+      const methodListEl = document.getElementById('statsMethodList');
+      const methodEntries = Object.entries(methodMap)
+        .filter(([m, v]) => v.spent > 0 || Number(targets[m]) > 0)
+        .sort((a, b) => b[1].spent - a[1].spent || (Number(targets[b[0]]) || 0) - (Number(targets[a[0]]) || 0));
+
+      if (methodListEl) {
+        methodListEl.innerHTML = methodEntries.length ? methodEntries.map(([method, info]) => {
+          const target = Number(targets[method]) || 0;
+          const sharePct = expense > 0 ? Math.round((info.spent / expense) * 100) : 0;
+          let barPct = sharePct;
+          let barColor = '#EE8959';
+          let statusHtml = `<span class="text-[11px] text-[#8C7263]">전체 지출의 ${sharePct}% · ${info.count}건</span>`;
+
+          if (target > 0) {
+            barPct = Math.min(100, Math.round((info.spent / target) * 100));
+            const achieved = info.spent >= target;
+            barColor = achieved ? '#459A6E' : '#EE8959';
+            statusHtml = achieved
+              ? `<span class="text-[11px] font-bold text-[#3F8D65]">실적 달성 완료! (+${fmtKRW(info.spent - target)}) · ${info.count}건</span>`
+              : `<span class="text-[11px] font-bold text-[#D97040]">실적까지 ${fmtKRW(target - info.spent)} 남음 (${barPct}%) · ${info.count}건</span>`;
+          }
+
+          const targetBtnLabel = target > 0 ? `목표 ${fmtCompactKRW(target)}` : '실적 설정';
+          const targetBtnCls = target > 0
+            ? 'bg-[#E6F6EE] text-[#3F8D65]'
+            : 'bg-[#FFF0E4] text-[#6E5446]';
+
+          return `
+            <div class="rounded-2xl bg-[#FFFBF6] border border-[#F3E6D8] p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <button type="button" data-filter-method="${escapeHtml(method)}" class="text-left min-w-0 flex items-center gap-1.5 group">
+                  <span class="text-[13px] font-extrabold text-[#3D2C24] truncate group-hover:text-[#D97040] transition">${escapeHtml(method)}</span>
+                  <span class="text-[11px] text-[#A48B7C]">›</span>
+                </button>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-[13.5px] font-extrabold num text-[#3D2C24]">${fmtKRW(info.spent)}</span>
+                  <button type="button" data-card-target-btn="${escapeHtml(method)}" class="text-[11px] font-bold px-2.5 py-1 rounded-xl ${targetBtnCls} active:scale-95 transition">${targetBtnLabel}</button>
+                </div>
+              </div>
+              <div class="w-full h-2.5 bg-[#F4E6D8] rounded-full overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-300" style="width:${barPct}%; background:${barColor}"></div>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                ${statusHtml}
+                ${target > 0 ? `<span class="text-[10.5px] font-semibold text-[#A48B7C] num">목표 ${fmtKRW(target)}</span>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('') : '<div class="text-[13px] text-[#8C7263] py-4 text-center">이번 달 결제 내역이 없습니다.</div>';
+      }
 
       const catList = document.getElementById('statsCategoryList');
       const entries = Object.entries(byCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
@@ -2472,6 +2706,30 @@
       document.getElementById('exportCsvBtn').addEventListener('click', exportCSV);
 
       document.getElementById('mainContent').addEventListener('click', (e) => {
+        const loadMoreBtn = e.target.closest('#loadMoreHistoryBtn');
+        if (loadMoreBtn) {
+          state.histLimit = (state.histLimit || 80) + 100;
+          renderHistory();
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+        const targetBtn = e.target.closest('[data-card-target-btn]');
+        if (targetBtn) {
+          openCardTargetModal(targetBtn.dataset.cardTargetBtn);
+          return;
+        }
+        const filterMethodBtn = e.target.closest('[data-filter-method]');
+        if (filterMethodBtn) {
+          const methodName = filterMethodBtn.dataset.filterMethod || '';
+          state.search = methodName;
+          state.histScope = 'month';
+          state.histLimit = 80;
+          state.selectedDate = null;
+          const searchEl = document.getElementById('searchInput');
+          if (searchEl) searchEl.value = methodName;
+          switchTab('history');
+          return;
+        }
         const addDateBtn = e.target.closest('.empty-add-date-btn');
         if (addDateBtn) {
           openTxModal(null, addDateBtn.dataset.emptyAddDate);
@@ -2485,12 +2743,34 @@
 
       document.getElementById('searchInput').addEventListener('input', (e) => {
         state.search = e.target.value;
+        state.histLimit = 80;
         renderHistory();
         if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById('clearSearchBtn')?.addEventListener('click', () => {
+        state.search = '';
+        state.histLimit = 80;
+        const input = document.getElementById('searchInput');
+        if (input) {
+          input.value = '';
+          input.focus();
+        }
+        renderHistory();
+        if (window.lucide) lucide.createIcons();
+      });
+      document.querySelectorAll('#scopeFilters .chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.histScope = btn.dataset.scope || 'month';
+          state.histLimit = 80;
+          if (state.histScope !== 'month') state.selectedDate = null;
+          renderHistory();
+          if (window.lucide) lucide.createIcons();
+        });
       });
       document.querySelectorAll('#typeFilters .chip').forEach(btn => {
         btn.addEventListener('click', () => {
           state.histType = btn.dataset.type;
+          state.histLimit = 80;
           document.querySelectorAll('#typeFilters .chip').forEach(b => b.classList.toggle('active', b === btn));
           renderHistory();
           if (window.lucide) lucide.createIcons();
@@ -2869,7 +3149,66 @@
         showLockScreen('unlock', '안전하게 잠갔어요.');
       });
 
-      ['txModal', 'budgetModal', 'importModal', 'recurringModal', 'changePwModal'].forEach(id => {
+      const closeCardTarget = () => {
+        document.getElementById('cardTargetModal')?.classList.add('hidden');
+        state.editingCardTarget = null;
+      };
+      const persistCardTargets = async (nextTargets, toastMsg) => {
+        state.cardTargets = nextTargets;
+        saveState();
+        renderStats();
+        try {
+          const res = await saveCardTargetsToSheet(nextTargets);
+          if (res && res.locked) {
+            handleLockedResponse(res);
+            return;
+          }
+          if (res && res.ok) {
+            if (res.cardTargets && typeof res.cardTargets === 'object') {
+              state.cardTargets = res.cardTargets;
+              saveState();
+              renderStats();
+            }
+            setSyncUI('ok');
+            showToast(toastMsg);
+          } else {
+            showToast((res && res.message) || '목표 실적 저장에 실패했어요.');
+          }
+        } catch (err) {
+          console.error('setCardTargets error:', err);
+          showToast('목표 실적 저장 중 오류가 발생했어요.');
+        }
+      };
+      document.getElementById('closeCardTargetModal')?.addEventListener('click', closeCardTarget);
+      document.querySelectorAll('.quick-target-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const inp = document.getElementById('cardTargetInput');
+          if (inp) inp.value = btn.dataset.quickTarget || '';
+        });
+      });
+      document.getElementById('clearCardTargetBtn')?.addEventListener('click', async () => {
+        const method = state.editingCardTarget;
+        if (!method) return;
+        const next = { ...(state.cardTargets || {}) };
+        delete next[method];
+        closeCardTarget();
+        await persistCardTargets(next, `'${method}' 목표 실적을 해제했어요.`);
+      });
+      document.getElementById('saveCardTargetBtn')?.addEventListener('click', async () => {
+        const method = state.editingCardTarget;
+        if (!method) return;
+        const val = Math.round(Number(document.getElementById('cardTargetInput')?.value) || 0);
+        const next = { ...(state.cardTargets || {}) };
+        if (val > 0) next[method] = val;
+        else delete next[method];
+        closeCardTarget();
+        await persistCardTargets(
+          next,
+          val > 0 ? `'${method}' 목표 실적을 ${fmtKRW(val)}로 저장했어요 🐾` : `'${method}' 목표 실적을 해제했어요.`
+        );
+      });
+
+      ['txModal', 'budgetModal', 'importModal', 'recurringModal', 'changePwModal', 'cardTargetModal'].forEach(id => {
         document.getElementById(id)?.addEventListener('click', (e) => {
           if (e.target.id === id) e.target.classList.add('hidden');
         });

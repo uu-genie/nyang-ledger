@@ -585,4 +585,19 @@ test('어제·오후 시간 표기 및 한 줄짜리 다중 문자([Web발신]) 
   assert.equal(second.date, yStr);
 });
 
+test('카드별 월 목표 실적 저장 및 조회(setCardTargets)가 정상 동작한다', () => {
+  const gas = loadGasRuntime();
+  gas.apiCall({ action: 'setupSecret', newSecret: 'pw1234' });
+  const saved = gas.apiCall({
+    action: 'setCardTargets',
+    secret: 'pw1234',
+    cardTargets: { '신한카드': 300000, '롯데카드': 500000, '현금': 0, '무효': -100 }
+  });
+  assert.equal(saved.ok, true);
+  assert.deepEqual(Object.assign({}, saved.cardTargets), { '신한카드': 300000, '롯데카드': 500000 });
+  const listRes = gas.apiCall({ action: 'list', secret: 'pw1234' });
+  assert.deepEqual(Object.assign({}, listRes.cardTargets), { '신한카드': 300000, '롯데카드': 500000 });
+});
+
+
 

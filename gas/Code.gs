@@ -327,6 +327,11 @@ function handleApiRequest_(body) {
       return { ok: true, paymentMethods: saved };
     }
 
+    if (action === 'setCardTargets') {
+      const saved = setCardTargets_(req.cardTargets);
+      return { ok: true, cardTargets: saved };
+    }
+
     if (action === 'import') {
       const list = Array.isArray(req.transactions) ? req.transactions : [];
       const skipDuplicates = req.skipDuplicates !== false;
@@ -401,7 +406,8 @@ function getAllData_(skipAutoRecurring) {
     sheetUrl,
     transactions,
     recurring: getRecurringList_(),
-    paymentMethods: getPaymentMethods_()
+    paymentMethods: getPaymentMethods_(),
+    cardTargets: getCardTargets_()
   };
 }
 
@@ -858,6 +864,53 @@ function setPaymentMethods_(list) {
   }
   sheet.appendRow(['paymentMethods', serialized]);
   return finalList;
+}
+
+function getCardTargets_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS);
+  if (!sheet) return {};
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === 'cardTargets') {
+      try {
+        const parsed = JSON.parse(String(rows[i][1] || '{}'));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const clean = {};
+          Object.keys(parsed).forEach(k => {
+            const name = String(k || '').trim().slice(0, 24);
+            const val = Math.round(Number(parsed[k]) || 0);
+            if (name && val > 0) clean[name] = val;
+          });
+          return clean;
+        }
+      } catch (e) {}
+    }
+  }
+  return {};
+}
+
+function setCardTargets_(rawMap) {
+  ensureSheets_();
+  const clean = {};
+  if (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)) {
+    const keys = Object.keys(rawMap);
+    for (let i = 0; i < keys.length && Object.keys(clean).length < 30; i++) {
+      const name = String(keys[i] || '').trim().slice(0, 24);
+      const val = Math.round(Number(rawMap[keys[i]]) || 0);
+      if (name && val > 0) clean[name] = val;
+    }
+  }
+  const serialized = JSON.stringify(clean);
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS);
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === 'cardTargets') {
+      sheet.getRange(i + 1, 2).setValue(serialized);
+      return clean;
+    }
+  }
+  sheet.appendRow(['cardTargets', serialized]);
+  return clean;
 }
 
 function saveRule_(merchant, category) {
