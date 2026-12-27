@@ -229,25 +229,76 @@ function handleApiRequest_(body) {
       if (isAdText(rawText)) {
         return { ok: true, skipped: true, message: '광고/안내 문구라 건너뛰었어요.' };
       }
-      const parsed = parsePaymentTextServer_(rawText, source);
-      if (!parsed.amount || parsed.amount <= 0) {
-        return { ok: false, message: '금액을 찾지 못했어요.', parsed };
+      const parsedList = parsePaymentTextsServer_(rawText, source);
+      if (!parsedList.length) {
+        const fallback = parsePaymentTextServer_(rawText, source);
+        return { ok: false, message: '금액을 찾지 못했어요.', parsed: fallback };
       }
-      const dup = isDuplicateTx_(parsed);
-      if (dup && !req.allowDuplicate) {
+
+      const existingList = getAllData_(true).transactions.slice();
+      const savedList = [];
+      const skippedList = [];
+      const baseTs = Date.now();
+
+      for (let i = 0; i < parsedList.length; i++) {
+        const item = parsedList[i];
+        if (!item || !item.amount || item.amount <= 0) continue;
+        const dup = isDuplicateTx_(item, existingList);
+        if (dup && !req.allowDuplicate) {
+          skippedList.push(item);
+          continue;
+        }
+        const toSave = Object.assign({}, item, {
+          id: parsedList.length > 1 ? ('tx_' + baseTs + '_' + i) : item.id
+        });
+        delete toSave._hasExplicitTime;
+        const saved = appendTx_(toSave);
+        savedList.push(saved);
+        existingList.push(saved);
+      }
+
+      if (savedList.length === 0 && skippedList.length > 0) {
+        const first = skippedList[0];
         return {
           ok: true,
           skipped: true,
-          message: `중복 건너뜀: ${parsed.merchant} ${parsed.amount.toLocaleString()}원`,
-          tx: parsed
+          addedCount: 0,
+          skippedCount: skippedList.length,
+          message: skippedList.length === 1
+            ? `중복 건너뜀: ${first.merchant} ${first.amount.toLocaleString()}원`
+            : `모두 중복이라 건너뛰었어요 (${skippedList.length}건)`,
+          tx: first,
+          transactions: []
         };
       }
-      const saved = appendTx_(parsed);
+
+      if (savedList.length === 1 && skippedList.length === 0) {
+        const saved = savedList[0];
+        return {
+          ok: true,
+          skipped: false,
+          addedCount: 1,
+          skippedCount: 0,
+          message: `기록 완료: ${saved.merchant} ${saved.amount.toLocaleString()}원 (${saved.category})`,
+          tx: saved,
+          transactions: savedList
+        };
+      }
+
+      const preview = savedList
+        .slice(0, 3)
+        .map(s => `${s.merchant} ${s.amount.toLocaleString()}원`)
+        .join(', ');
+      const extra = savedList.length > 3 ? ` 외 ${savedList.length - 3}건` : '';
+      const skipNote = skippedList.length > 0 ? ` (중복 ${skippedList.length}건 제외)` : '';
       return {
         ok: true,
         skipped: false,
-        message: `기록 완료: ${saved.merchant} ${saved.amount.toLocaleString()}원 (${saved.category})`,
-        tx: saved
+        addedCount: savedList.length,
+        skippedCount: skippedList.length,
+        message: `${savedList.length}건 기록 완료${skipNote}: ${preview}${extra}`,
+        tx: savedList[0],
+        transactions: savedList
       };
     }
 
@@ -549,7 +600,7 @@ function importTxs_(list, skipDuplicates, skipReturnData, updateExisting) {
   };
 
   const txRows = (skipDuplicates || updateExisting) ? sheet.getDataRange().getValues() : [];
-  const seenKeys = new Set();
+  const existingCounts = new Map();
   const exactQueue = new Map();
   const looseImportQueue = new Map();
   const usedRowIdx = new Set();
@@ -561,9 +612,9 @@ function importTxs_(list, skipDuplicates, skipReturnData, updateExisting) {
       const d = formatDateValue(r[1]);
       const tp = String(r[3] || 'expense');
       const amt = Math.round(Number(r[4]) || 0);
-      const pref = String(r[5] || '').trim().slice(0, 3);
-      const exactKey = `${d}|${amt}|${tp}|${pref}`;
-      seenKeys.add(exactKey);
+      const normMerch = String(r[5] || '').trim().toLowerCase();
+      const exactKey = `${d}|${amt}|${tp}|${normMerch}`;
+      existingCounts.set(exactKey, (existingCounts.get(exactKey) || 0) + 1);
       if (updateExisting) {
         if (!exactQueue.has(exactKey)) exactQueue.set(exactKey, []);
         exactQueue.get(exactKey).push(i);
@@ -620,7 +671,7 @@ function importTxs_(list, skipDuplicates, skipReturnData, updateExisting) {
     const source = String(raw.source || 'import').trim() || 'import';
     const memo = String(raw.memo || '').trim();
 
-    const dedupKey = `${date}|${amount}|${type}|${merchant.slice(0, 3)}`;
+    const dedupKey = `${date}|${amount}|${type}|${merchant.toLowerCase()}`;
 
     if (updateExisting) {
       let matchIdx = popUnused(exactQueue, dedupKey);
@@ -638,11 +689,14 @@ function importTxs_(list, skipDuplicates, skipReturnData, updateExisting) {
         updated++;
         continue;
       }
-    } else if (skipDuplicates && seenKeys.has(dedupKey)) {
-      skipped++;
-      continue;
+    } else if (skipDuplicates) {
+      const rem = existingCounts.get(dedupKey) || 0;
+      if (rem > 0) {
+        existingCounts.set(dedupKey, rem - 1);
+        skipped++;
+        continue;
+      }
     }
-    seenKeys.add(dedupKey);
 
     const id = raw.id || ('tx_imp_' + baseTs + '_' + i);
     rowsToWrite.push([id, date, time, type, amount, merchant, category, method, source, memo]);
@@ -1100,15 +1154,39 @@ function isAdText(text) {
   return false;
 }
 
-function isDuplicateTx_(parsed) {
-  const data = getAllData_(true).transactions;
-  const prefix = (parsed.merchant || '').slice(0, 3);
-  return data.some(t =>
-    t.date === parsed.date &&
-    Number(t.amount) === Number(parsed.amount) &&
-    t.type === parsed.type &&
-    (prefix ? (t.merchant || '').includes(prefix) : true)
-  );
+function timeToMinutes_(hhmm) {
+  const m = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return -1;
+  const h = Number(m[1]), min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return -1;
+  return h * 60 + min;
+}
+
+function isDuplicateTx_(parsed, existingList) {
+  const data = Array.isArray(existingList) ? existingList : getAllData_(true).transactions;
+  const pMerch = String(parsed.merchant || '').trim().toLowerCase();
+  const pPref = pMerch.slice(0, 3);
+  const pMin = parsed._hasExplicitTime ? timeToMinutes_(parsed.time) : -1;
+
+  return data.some(t => {
+    if (t.date !== parsed.date) return false;
+    if (Number(t.amount) !== Number(parsed.amount)) return false;
+    if (t.type !== parsed.type) return false;
+
+    const tMerch = String(t.merchant || '').trim().toLowerCase();
+    const tPref = tMerch.slice(0, 3);
+    const merchMatch = !pPref || !tPref || tMerch === pMerch || tMerch.includes(pPref) || pMerch.includes(tPref);
+    if (!merchMatch) return false;
+
+    // 둘 다 실제 결제 시각(00:00 제외)이 있고 5분 이상 차이 나면 같은 날 재결제로 구분
+    if (pMin >= 0 && t.time && t.time !== '00:00') {
+      const tMin = timeToMinutes_(t.time);
+      if (tMin >= 0 && Math.abs(tMin - pMin) >= 5) {
+        return false;
+      }
+    }
+    return true;
+  });
 }
 
 function detectSource(text) {
@@ -1117,8 +1195,181 @@ function detectSource(text) {
   return 'ocr';
 }
 
-function parsePaymentTextServer_(raw, forcedSource) {
+function normalizeMethodName_(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/디지로카|롯데카드/i.test(s)) return '롯데카드';
+  if (/신한\s*SOL페이|신한카드/i.test(s)) return '신한카드';
+  if (/KB\s*Pay|KB국민|국민카드/i.test(s)) return '국민카드';
+  return s;
+}
+
+function extractLinePaymentAmount_(line) {
+  const s = String(line || '').trim();
+  if (!s) return 0;
+  // "출금 20,000 | 잔액 28,545" 같이 같은 줄에 잔액/누적이 뒤따르는 경우 앞부분만 검사
+  const head = s.replace(/[|·/]\s*(?:누적|잔액|총\s*금액|한도).*$/, '').trim();
+  if (!head || /누적|잔액|총\s*금액|총\s*이용금액|월\s*합계|결제예정금액|한도/.test(head)) return 0;
+  let m = head.match(/([0-9][0-9,]{0,11})\s*원/);
+  if (m) return Number(m[1].replace(/,/g, '')) || 0;
+  m = head.match(/(?:출금|입금|결제|승인)\s*([0-9][0-9,]{2,11})/);
+  if (m) return Number(m[1].replace(/,/g, '')) || 0;
+  return 0;
+}
+
+const BLOCK_HEADER_CARD_RE_ = /^(?:신한카드|신한\s*SOL페이|신한은행|롯데카드|디지로카|국민카드|KB국민|KB\s*Pay|현대카드|삼성카드|하나카드|우리카드|NH농협|카카오페이|네이버페이|토스페이|토스|iM뱅크|아이엠뱅크|대구은행|카카오뱅크|토스뱅크|케이뱅크|기업은행|IBK기업|농협은행|우리은행|하나은행|국민은행|애플페이|Apple\s*Pay|지갑)(?:\s+(?:지금|방금|\d+[분시간일]+\s*전|어제|오늘|그제|(?:오전|오후)\s*\d{1,2}:\d{2}|\d{1,2}:\d{2}))?$/i;
+
+const BLOCK_HEADER_SMS_RE_ = /^(?:\[?Web발신\]?|(?:iM뱅크|아이엠뱅크|대구은행|신한은행|신한카드|신한\s*SOL페이|국민은행|국민카드|KB국민|KB\s*Pay|우리은행|우리카드|하나은행|하나카드|농협은행|NH농협|카카오뱅크|토스뱅크|케이뱅크|기업은행|IBK기업|현대카드|삼성카드|롯데카드|디지로카|카카오페이|네이버페이|토스페이)(?:\(\d+\))?\s*(?:승인|승인취소|결제|결제완료|결제취소|출금|입금|취소|체크|신용|알림|\d{1,2}[\/.]\d{1,2}))/i;
+
+const DATE_TIME_BOUNDARY_RE_ = /^(?:20\d{2}[.\-\/]\d{1,2}[.\-\/]\d{1,2}|\d{1,2}[\/.]\d{1,2}|\d{1,2}월\s*\d{1,2}일|어제|오늘|그제|지금|방금|\d+[분시간일]+\s*전|(?:오전|오후)\s*\d{1,2}:\d{2}|\d{1,2}:\d{2})\b/;
+
+function splitByAmountBoundaries_(lines, inheritedMethod, inheritedDate) {
+  const amtIdxs = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (extractLinePaymentAmount_(lines[i]) > 0) amtIdxs.push(i);
+  }
+  if (amtIdxs.length <= 1) {
+    return [{ text: lines.join('\n'), inheritedMethod, inheritedDate }];
+  }
+
+  const cutPoints = [0];
+  for (let k = 0; k < amtIdxs.length - 1; k++) {
+    const a = amtIdxs[k];
+    const b = amtIdxs[k + 1];
+    if (b === a + 1) {
+      cutPoints.push(b);
+      continue;
+    }
+    let cut = -1;
+    // 두 금액 줄 사이에 날짜/시간 줄이 있으면 그 줄을 다음 건의 시작으로 분리
+    for (let j = a + 1; j < b; j++) {
+      if (DATE_TIME_BOUNDARY_RE_.test(lines[j])) {
+        cut = j;
+        break;
+      }
+    }
+    if (cut < 0) {
+      // 바로 앞 금액 줄이 "출금 12,500원"처럼 가맹점이 뒤에 오는 형태이고 중간 줄이 2개 이상이면
+      // 첫 줄은 이전 건 가맹점으로 남기고 그 다음부터 새 건으로 분리
+      const aHasInlineMerchant = Boolean(
+        lines[a]
+          .replace(/([0-9][0-9,]{0,11})\s*원.*$/, '')
+          .replace(/^[-•·*]?\s*(출금|입금|결제|승인|일시불|할부)\s*/, '')
+          .trim()
+      );
+      if (!aHasInlineMerchant && b - a >= 3) {
+        cut = a + 2;
+      } else {
+        cut = b - 1;
+      }
+    }
+    cutPoints.push(cut);
+  }
+  cutPoints.push(lines.length);
+
+  const blocks = [];
+  for (let i = 0; i < cutPoints.length - 1; i++) {
+    const slice = lines.slice(cutPoints[i], cutPoints[i + 1]);
+    if (slice.some(l => extractLinePaymentAmount_(l) > 0)) {
+      blocks.push({ text: slice.join('\n'), inheritedMethod, inheritedDate });
+    }
+  }
+  return blocks;
+}
+
+function splitPaymentBlocks_(rawText) {
+  const lines = String(rawText || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
+  const amtCount = lines.filter(l => extractLinePaymentAmount_(l) > 0).length;
+  if (amtCount <= 1) {
+    return [{ text: lines.join('\n'), inheritedMethod: '', inheritedDate: '' }];
+  }
+
+  // 상단 상태바/공통 헤더에서 카드사/날짜 힌트 추출 (카드앱 이용내역 화면 대응)
+  let sharedMethod = '';
+  let sharedDate = '';
+  const firstAmtIdx = lines.findIndex(l => extractLinePaymentAmount_(l) > 0);
+  const preamble = lines.slice(0, Math.max(0, firstAmtIdx));
+  const preambleCards = preamble
+    .map(l => {
+      const m = l.match(/(신한카드|신한\s*SOL페이|롯데카드|디지로카|국민카드|KB국민|KB\s*Pay|현대카드|삼성카드|하나카드|우리카드|NH농협|카카오페이|네이버페이|토스페이|애플페이|Apple\s*Pay|iM뱅크|아이엠뱅크|대구은행|카카오뱅크|토스뱅크|신한은행|국민은행|우리은행|하나은행|농협은행|기업은행)/i);
+      return m ? normalizeMethodName_(m[1]) : '';
+    })
+    .filter(Boolean);
+  if (preambleCards.length === 1) {
+    sharedMethod = preambleCards[0];
+  }
+  for (let i = 0; i < preamble.length; i++) {
+    const fd = preamble[i].match(/(20\d{2})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);
+    if (fd) {
+      sharedDate = `${fd[1]}-${String(fd[2]).padStart(2, '0')}-${String(fd[3]).padStart(2, '0')}`;
+      break;
+    }
+  }
+
+  // 1단계: 카드/은행 푸시 알림 헤더 또는 [Web발신] 기준으로 덩어리 분리
+  const rawChunks = [];
+  let current = [];
+  let currentHasAmount = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const isHeader = BLOCK_HEADER_CARD_RE_.test(line) || BLOCK_HEADER_SMS_RE_.test(line);
+    if (isHeader && currentHasAmount) {
+      rawChunks.push(current);
+      current = [line];
+      currentHasAmount = extractLinePaymentAmount_(line) > 0;
+      continue;
+    }
+    current.push(line);
+    if (extractLinePaymentAmount_(line) > 0) currentHasAmount = true;
+  }
+  if (current.length) rawChunks.push(current);
+
+  // 2단계: 한 덩어리 안에 아직 금액이 2개 이상 남아있으면(카드앱 내역 리스트 등) 금액 경계로 추가 분리
+  const finalBlocks = [];
+  for (let i = 0; i < rawChunks.length; i++) {
+    const chunk = rawChunks[i];
+    const chunkAmtCount = chunk.filter(l => extractLinePaymentAmount_(l) > 0).length;
+    if (chunkAmtCount === 0) continue;
+    if (chunkAmtCount === 1) {
+      finalBlocks.push({
+        text: chunk.join('\n'),
+        inheritedMethod: sharedMethod,
+        inheritedDate: sharedDate
+      });
+    } else {
+      const sub = splitByAmountBoundaries_(chunk, sharedMethod, sharedDate);
+      for (let j = 0; j < sub.length; j++) finalBlocks.push(sub[j]);
+    }
+  }
+
+  return finalBlocks.length
+    ? finalBlocks
+    : [{ text: lines.join('\n'), inheritedMethod: '', inheritedDate: '' }];
+}
+
+function parsePaymentTextsServer_(raw, forcedSource) {
   const text = String(raw || '').trim();
+  if (!text) return [];
+  const baseSource = forcedSource || detectSource(text);
+  const blocks = splitPaymentBlocks_(text);
+  const results = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (!b.text || isAdText(b.text)) continue;
+    const parsed = parsePaymentTextServer_(b.text, baseSource, {
+      inheritedMethod: b.inheritedMethod,
+      inheritedDate: b.inheritedDate
+    });
+    if (parsed && parsed.amount > 0) {
+      results.push(parsed);
+    }
+  }
+  return results;
+}
+
+function parsePaymentTextServer_(raw, forcedSource, opts) {
+  const text = String(raw || '').trim();
+  const options = opts || {};
   const now = new Date();
   const source = forcedSource || detectSource(text);
 
@@ -1131,23 +1382,11 @@ function parsePaymentTextServer_(raw, forcedSource) {
   let amount = 0;
   let amountLineIdx = -1;
   for (let i = 0; i < lines.length; i++) {
-    if (/누적|잔액|총\s*금액|한도/.test(lines[i])) continue;
-    const m = lines[i].match(/([0-9][0-9,]{0,11})\s*원/);
-    if (m) {
-      amount = Number(m[1].replace(/,/g, '')) || 0;
+    const val = extractLinePaymentAmount_(lines[i]);
+    if (val > 0) {
+      amount = val;
       amountLineIdx = i;
       break;
-    }
-  }
-  if (!amount) {
-    for (let i = 0; i < lines.length; i++) {
-      if (/누적|잔액|총\s*금액|한도/.test(lines[i])) continue;
-      const m = lines[i].match(/(?:출금|입금|결제|승인)\s*([0-9][0-9,]{2,11})/);
-      if (m) {
-        amount = Number(m[1].replace(/,/g, '')) || 0;
-        amountLineIdx = i;
-        break;
-      }
     }
   }
   if (!amount) {
@@ -1155,16 +1394,19 @@ function parsePaymentTextServer_(raw, forcedSource) {
     if (amtMatch) amount = Number(amtMatch[1].replace(/,/g, '')) || 0;
   }
 
-  let method = '카드결제';
+  let method = options.inheritedMethod || '카드결제';
   const cardMatch =
-    text.match(/(신한카드|현대카드|삼성카드|국민카드|KB국민|하나카드|우리카드|롯데카드|NH농협|카카오페이|네이버페이|토스페이|애플페이|Apple\s*Pay)/i) ||
+    text.match(/(신한카드|신한\s*SOL페이|현대카드|삼성카드|국민카드|KB국민|KB\s*Pay|하나카드|우리카드|롯데카드|디지로카|NH농협|카카오페이|네이버페이|토스페이|애플페이|Apple\s*Pay)/i) ||
     text.match(/(iM뱅크|아이엠뱅크|대구은행|카카오뱅크|토스뱅크|케이뱅크|신한은행|국민은행|우리은행|하나은행|농협은행|기업은행|IBK기업)/i);
-  if (cardMatch) method = cardMatch[1];
+  if (cardMatch) method = normalizeMethodName_(cardMatch[1]);
 
-  let date = Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd');
+  let date = options.inheritedDate || Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd');
   const fullDate = text.match(/(20\d{2})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);
   const korDate = text.match(/(\d{1,2})월\s*(\d{1,2})일/);
   const shortDate = text.match(/(\d{1,2})[\/.](\d{1,2})/);
+  const hoursAgo = text.match(/(\d{1,2})\s*시간\s*전/);
+  const daysAgo = text.match(/(\d{1,2})\s*일\s*전/);
+
   if (fullDate) {
     date = `${fullDate[1]}-${String(fullDate[2]).padStart(2, '0')}-${String(fullDate[3]).padStart(2, '0')}`;
   } else if (korDate) {
@@ -1174,45 +1416,90 @@ function parsePaymentTextServer_(raw, forcedSource) {
     if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
       date = `${now.getFullYear()}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
     }
+  } else if (/(?:^|\s)어제(?:\s|$)/.test(text)) {
+    date = Utilities.formatDate(new Date(now.getTime() - 24 * 60 * 60 * 1000), 'Asia/Seoul', 'yyyy-MM-dd');
+  } else if (/(?:^|\s)그제(?:\s|$)/.test(text)) {
+    date = Utilities.formatDate(new Date(now.getTime() - 48 * 60 * 60 * 1000), 'Asia/Seoul', 'yyyy-MM-dd');
+  } else if (daysAgo) {
+    const dOff = Number(daysAgo[1]) || 0;
+    if (dOff > 0 && dOff <= 31) {
+      date = Utilities.formatDate(new Date(now.getTime() - dOff * 24 * 60 * 60 * 1000), 'Asia/Seoul', 'yyyy-MM-dd');
+    }
+  } else if (hoursAgo) {
+    const hOff = Number(hoursAgo[1]) || 0;
+    if (hOff > 0 && hOff <= 48) {
+      date = Utilities.formatDate(new Date(now.getTime() - hOff * 60 * 60 * 1000), 'Asia/Seoul', 'yyyy-MM-dd');
+    }
   }
 
   let time = Utilities.formatDate(now, 'Asia/Seoul', 'HH:mm');
+  let hasExplicitTime = false;
+  const korTm = text.match(/(오전|오후)\s*(\d{1,2}):(\d{2})/);
   const tm = text.match(/(\d{1,2}:\d{2})/);
-  if (tm) time = tm[1].padStart(5, '0');
+  if (korTm) {
+    let hh = Number(korTm[2]);
+    if (korTm[1] === '오후' && hh < 12) hh += 12;
+    if (korTm[1] === '오전' && hh === 12) hh = 0;
+    time = `${String(hh).padStart(2, '0')}:${korTm[3]}`;
+    hasExplicitTime = true;
+  } else if (tm) {
+    time = tm[1].padStart(5, '0');
+    hasExplicitTime = true;
+  } else if (hoursAgo) {
+    const hOff = Number(hoursAgo[1]) || 0;
+    if (hOff > 0 && hOff <= 48) {
+      time = Utilities.formatDate(new Date(now.getTime() - hOff * 60 * 60 * 1000), 'Asia/Seoul', 'HH:mm');
+    }
+  }
 
   const isNoise = (s) => {
     if (!s || s.length < 2) return true;
     if (/^[-•·*]?\s*(승인금액|결제금액|이용금액|거래금액|출금금액|입금금액|승인일시|결제일시|이용일시|거래일시|승인번호|카드번호|누적금액|이용카드|결제수단|할부|일시불)\s*[:：]?$/.test(s)) return true;
-    if (/^(SKT|KT|LG\s*U\+|LGU\+|LTE|5G|3G|Wi-?Fi|지금|방금|\d+분\s*전|없음|끔|켬|알림|오늘|어제|iM\s*Bank)$/i.test(s)) return true;
+    if (/^(SKT|KT|LG\s*U\+|LGU\+|LTE|5G|3G|Wi-?Fi|지금|방금|\d+[분시간일]+\s*전|없음|끔|켬|알림|오늘|어제|그제|iM\s*Bank)$/i.test(s)) return true;
     if (/^(SKT|KT|LG\s*U\+|LGU\+)\b/i.test(s) && /(LTE|5G|3G|\d{1,3}%?$)/i.test(s)) return true;
     if (/^(LTE|5G|3G|Wi-?Fi)\s+\d{1,3}%?$/i.test(s)) return true;
     if (/^[-+]?\d+(\s+[-+]?\d+)*$/.test(s)) return true;
     if (/^\d+%$/.test(s)) return true;
     if (/^\d{1,2}월\s*\d{1,2}일(\s*\([월화수목금토일]\))?$/.test(s)) return true;
-    if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) return true;
-    if (/^\d{1,2}[\/.\-]\d{1,2}(\s+\d{1,2}:\d{2}(:\d{2})?)?$/.test(s)) return true;
-    if (/^\d{4}[.\-\/]\d{1,2}[.\-\/]\d{1,2}/.test(s)) return true;
+    if (/^(?:오전|오후)?\s*\d{1,2}:\d{2}(:\d{2})?$/.test(s)) return true;
+    if (/^\d{1,2}[\/.\-]\d{1,2}(\s+(?:오전|오후)?\s*\d{1,2}:\d{2}(:\d{2})?)?$/.test(s)) return true;
+    if (/^\d{4}[.\-\/]\d{1,2}[.\-\/]\d{1,2}(\s+\d{1,2}:\d{2}(:\d{2})?)?$/.test(s)) return true;
     if (/^\d+[*]+\d+$/.test(s)) return true;
-    if (/^(출금|입금|승인|결제|취소|환불|일시불|할부|상세내역|타임라인|전체|소식|영수증|결제정보|승인상태|승인번호|누적금액|이용횟수|총\s*금액|알림센터|결제완료|결제\s*완료|병원\s*\/?\s*약국|병원\s*\/|약국|[0-9,]+원|[<>Q]+)$/.test(s)) return true;
-    if (/^(iM뱅크|아이엠뱅크|대구은행|카카오뱅크|토스뱅크|케이뱅크|신한은행|국민은행|우리은행|하나은행|농협은행|기업은행|신한카드|현대카드|삼성카드|국민카드|하나카드|우리카드|롯데카드|카카오페이|네이버페이|토스페이|토스|신한\s*SOL페이|KB\s*Pay)$/i.test(s)) return true;
+    if (/^(출금|입금|승인|결제|취소|환불|일시불|할부|\d+개월|상세내역|이용내역|타임라인|전체|소식|영수증|결제정보|승인상태|승인번호|누적금액|이용횟수|총\s*금액|알림센터|결제완료|결제\s*완료|병원\s*\/?\s*약국|병원\s*\/|약국|[0-9,]+원|[<>Q]+)$/.test(s)) return true;
+    if (/^(iM뱅크|아이엠뱅크|대구은행|카카오뱅크|토스뱅크|케이뱅크|신한은행|국민은행|우리은행|하나은행|농협은행|기업은행|신한카드|현대카드|삼성카드|국민카드|하나카드|우리카드|롯데카드|디지로카|카카오페이|네이버페이|토스페이|토스|신한\s*SOL페이|KB\s*Pay|지갑)(\s+(지금|방금|\d+[분시간일]+\s*전|어제|오늘))?$/i.test(s)) return true;
     if (/잔액|누적금액|페이팡팡|알아보세요|이용현황|자주\s*쓰세요|추가\s*혜택|본인\s*\d|The\s*More|\d{4,}\*+\d+/.test(s)) return true;
-    if (/^(iM뱅크|신한은행|신한카드|국민은행|국민카드|우리은행|하나은행|농협은행|카카오뱅크|토스뱅크|현대카드|삼성카드|롯데카드)\b/.test(s) && /(\d{1,2}[\/.]\d{1,2}|\d{1,2}:\d{2}|\*+)/.test(s)) return true;
+    if (/^(iM뱅크|신한은행|신한카드|국민은행|국민카드|우리은행|하나은행|농협은행|카카오뱅크|토스뱅크|현대카드|삼성카드|롯데카드|디지로카)\b/.test(s) && /(\d{1,2}[\/.]\d{1,2}|\d{1,2}:\d{2}|\*+)/.test(s)) return true;
     if (/^\[?Web발신\]?$/i.test(s)) return true;
-    if (/^(iM뱅크|아이엠뱅크|대구은행|신한은행|신한카드|국민은행|국민카드|KB국민|우리은행|우리카드|하나은행|하나카드|농협은행|NH농협|카카오뱅크|토스뱅크|케이뱅크|기업은행|IBK기업|현대카드|삼성카드|롯데카드|카카오페이|네이버페이|토스페이)(?:\(\d+\))?\s*(?:승인|승인취소|결제|결제완료|결제취소|출금|입금|취소|체크|신용|알림)/.test(s)) return true;
+    if (/^(iM뱅크|아이엠뱅크|대구은행|신한은행|신한카드|신한\s*SOL페이|국민은행|국민카드|KB국민|KB\s*Pay|우리은행|우리카드|하나은행|하나카드|농협은행|NH농협|카카오뱅크|토스뱅크|케이뱅크|기업은행|IBK기업|현대카드|삼성카드|롯데카드|디지로카|카카오페이|네이버페이|토스페이)(?:\(\d+\))?\s*(?:승인|승인취소|결제|결제완료|결제취소|출금|입금|취소|체크|신용|알림)/.test(s)) return true;
     if (/^(출금|입금|결제|승인)\s*[0-9,]+/.test(s)) return true;
     return false;
   };
 
+  const cleanMerchantCandidate = (rawLine) => {
+    let s = String(rawLine || '').trim();
+    if (!s || isNoise(s)) return '';
+    // 줄 앞의 날짜/시간/할부 접두어 제거 (예: "12/27 14:22 투썸플레이스 대구점" -> "투썸플레이스 대구점")
+    s = s
+      .replace(/^(?:20\d{2}[.\-\/])?\d{1,2}[.\-\/]\d{1,2}(?:\s+(?:오전|오후)?\s*\d{1,2}:\d{2}(?::\d{2})?)?\s+/, '')
+      .replace(/^(?:오전|오후)?\s*\d{1,2}:\d{2}(?::\d{2})?\s+/, '')
+      .replace(/^(?:\(?일시불\)?|할부|\d+개월)\s+/, '')
+      .trim();
+    if (!s || isNoise(s)) return '';
+    return s;
+  };
+
   let merchant = '';
   const labelMatch = text.match(/(?:이용\s*가맹점|가맹점명?|사용처|거래처|결제처|상호명?|받는\s*분|보낸\s*분|적요)\s*[:：]\s*([^\n]+)/);
-  if (labelMatch && labelMatch[1].trim() && !isNoise(labelMatch[1].trim())) {
-    merchant = labelMatch[1].trim();
+  if (labelMatch) {
+    const c = cleanMerchantCandidate(labelMatch[1]);
+    if (c) merchant = c;
   }
   if (!merchant) {
     for (let i = 0; i < lines.length - 1; i++) {
       if (/^[-•·*]?\s*(이용\s*가맹점|가맹점명?|사용처|거래처|결제처|상호명?|받는\s*분|보낸\s*분)\s*[:：]?$/.test(lines[i])) {
-        if (!isNoise(lines[i + 1])) {
-          merchant = lines[i + 1];
+        const c = cleanMerchantCandidate(lines[i + 1]);
+        if (c) {
+          merchant = c;
           break;
         }
       }
@@ -1221,29 +1508,54 @@ function parsePaymentTextServer_(raw, forcedSource) {
   if (!merchant && amountLineIdx >= 0) {
     const beforeAmt = lines[amountLineIdx]
       .replace(/([0-9][0-9,]{0,11})\s*원.*$/, '')
-      .replace(/^[-•·*]?\s*(출금|입금|결제|승인)\s*/, '')
+      .replace(/^[-•·*]?\s*(출금|입금|결제|승인|일시불|할부)\s*/, '')
       .trim();
-    if (beforeAmt && !isNoise(beforeAmt)) merchant = beforeAmt;
+    const c = cleanMerchantCandidate(beforeAmt);
+    if (c) merchant = c;
+  }
+  if (!merchant && amountLineIdx >= 0) {
+    // 한 줄짜리 문자/알림에서 금액 뒤에 가맹점이 붙은 경우 (예: "8,500원(일시불) 12/27 12:10 동네짬뽕")
+    const afterMatch = lines[amountLineIdx].match(/[0-9][0-9,]{0,11}\s*원(.*)$/);
+    if (afterMatch && afterMatch[1]) {
+      const cleanedAfter = afterMatch[1]
+        .replace(/\(?(?:일시불|할부|\d+개월)\)?/g, ' ')
+        .replace(/(?:누적|잔액).*$/g, '')
+        .replace(/(?:20\d{2}[.\-\/])?\d{1,2}[.\-\/]\d{1,2}/g, ' ')
+        .replace(/(?:오전|오후)\s*\d{1,2}:\d{2}(?::\d{2})?/g, ' ')
+        .replace(/\d{1,2}:\d{2}(?::\d{2})?/g, ' ')
+        .replace(/(?:^|\s)(?:오늘|어제|그제|\d+[분시간일]+\s*전)(?=\s|$)/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const c = cleanMerchantCandidate(cleanedAfter);
+      if (c) merchant = c;
+    }
   }
   if (!merchant && amountLineIdx >= 0) {
     for (let i = amountLineIdx - 1; i >= Math.max(0, amountLineIdx - 2); i--) {
-      if (!isNoise(lines[i])) {
-        merchant = lines[i];
+      const c = cleanMerchantCandidate(lines[i]);
+      if (c) {
+        merchant = c;
         break;
       }
     }
   }
   if (!merchant && amountLineIdx >= 0) {
     for (let i = amountLineIdx + 1; i <= Math.min(lines.length - 1, amountLineIdx + 6); i++) {
-      if (!isNoise(lines[i])) {
-        merchant = lines[i];
+      const c = cleanMerchantCandidate(lines[i]);
+      if (c) {
+        merchant = c;
         break;
       }
     }
   }
   if (!merchant) {
-    const cand = lines.find(l => !isNoise(l));
-    if (cand) merchant = cand;
+    for (let i = 0; i < lines.length; i++) {
+      const c = cleanMerchantCandidate(lines[i]);
+      if (c) {
+        merchant = c;
+        break;
+      }
+    }
   }
   if (!merchant) merchant = '결제 내역';
   merchant = merchant.replace(/(\.{2,}|…)+$/g, '').trim().slice(0, 30) || '결제 내역';
@@ -1270,7 +1582,8 @@ function parsePaymentTextServer_(raw, forcedSource) {
   return {
     id: 'tx_' + now.getTime(),
     date, time, type, amount, merchant, category, method, source,
-    memo: ''
+    memo: '',
+    _hasExplicitTime: hasExplicitTime
   };
 }
 

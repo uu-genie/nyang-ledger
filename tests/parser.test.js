@@ -264,18 +264,27 @@ test('getAllData_는 sheetUrl을 반환하고 id가 빈 수기 행에도 ID를 �
   assert.equal(data.transactions[0].merchant, '김밥천국');
 });
 
-test('importTxs_는 여러 내역을 일괄 저장하고 중복을 건너뛴다', () => {
+test('importTxs_는 여러 내역을 일괄 저장하고 재가져오기 중복만 정확히 건너뛴다', () => {
   const gas = loadGasRuntime([['우리동네반찬', '식비', '2026-12-20 10:00']]);
-  const res1 = gas.importTxs_([
-    { date: '2026-12-26', time: '12:00', type: 'expense', amount: 12000, merchant: '우리동네반찬', category: '기타', method: '신한카드' },
-    { date: '2026-12-26', time: '12:00', type: 'expense', amount: 12000, merchant: '우리동네반찬', category: '기타', method: '신한카드' },
+  const batch = [
+    { date: '2026-12-26', time: '00:00', type: 'expense', amount: 12000, merchant: '우리동네반찬', category: '기타', method: '신한카드' },
+    { date: '2026-12-26', time: '00:00', type: 'expense', amount: 12000, merchant: '우리동네반찬', category: '기타', method: '신한카드' },
+    { date: '2026-12-26', time: '00:00', type: 'expense', amount: 6000, merchant: '커피(폴바셋)', category: '카페', method: '신한카드' },
+    { date: '2026-12-26', time: '00:00', type: 'expense', amount: 6000, merchant: '커피(사운즈커피)', category: '카페', method: '신한카드' },
     { date: '2026-12-26', time: '15:00', type: 'income', amount: 50000, merchant: '용돈', category: '급여·수입', method: '토스뱅크' }
-  ], true);
+  ];
+  const res1 = gas.importTxs_(batch, true);
   assert.equal(res1.ok, true);
-  assert.equal(res1.added, 2);
-  assert.equal(res1.skipped, 1);
+  assert.equal(res1.added, 5);
+  assert.equal(res1.skipped, 0);
   const banchan = res1.transactions.find(t => t.merchant === '우리동네반찬');
   assert.equal(banchan.category, '식비');
+
+  // 같은 파일 재가져오기 시 5건 모두 중복 건너뜀
+  const res2 = gas.importTxs_(batch, true);
+  assert.equal(res2.ok, true);
+  assert.equal(res2.added, 0);
+  assert.equal(res2.skipped, 5);
 });
 
 test('매달 반복 지출/수입 저장, 말일 보정(2월 31일→28일), 중복 방지 및 삭제가 정상 동작한다', () => {
@@ -470,4 +479,110 @@ test('syncRules가 기본 분류 + 괄호 단골 상호를 통합·중복제거�
   assert.equal(gas.findRuleCategory_('미즈노코리아'), '');
   assert.equal(gas.findRuleCategory_('파스'), '');
 });
+
+test('한 화면에 롯데카드·신한카드·iM뱅크 알림이 여러 건 섞여 있을 때 전부 분리 등록하고 기존 중복건은 제외한다', () => {
+  const gas = loadGasRuntime([['동네커피', '카페', '2026-12-26 10:00']]);
+  gas.apiCall({ action: 'setupSecret', newSecret: 'pw1234' });
+  const txSheet = gas.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Transactions');
+  const yr = new Date().getFullYear();
+  // 신한카드 동네커피 건은 이미 시트에 등록되어 있다고 가정
+  txSheet.appendRow(['tx_prev_1', `${yr}-12-27`, '14:14', 'expense', 5500, '동네커피', '카페', '신한카드', 'ocr', '']);
+
+  const raw = `SKT 5G
+알림센터
+디지로카
+2분 전
+롯데카드(1234) 승인 홍*동 12,500원 일시불
+12/27 14:22 투썸플레이스 대구점
+
+신한 SOL페이
+10분 전
+신한카드 승인 5,500원(일시불) 12/27 14:14
+동네커피
+
+iM뱅크
+12/27 11:13 | 24613**9814
+출금 20,000 | 잔액 28,545
+토스 유유진`;
+
+  const res = gas.apiCall({ action: 'ingest', secret: 'pw1234', rawText: raw, source: 'ocr' });
+  assert.equal(res.ok, true);
+  assert.equal(res.skipped, false);
+  assert.equal(res.addedCount, 2);
+  assert.equal(res.skippedCount, 1);
+  assert.equal(res.transactions.length, 2);
+
+  const lotte = res.transactions.find(t => t.method === '롯데카드');
+  assert.ok(lotte);
+  assert.equal(lotte.amount, 12500);
+  assert.equal(lotte.merchant, '투썸플레이스 대구점');
+  assert.equal(lotte.category, '카페');
+  assert.equal(lotte.time, '14:22');
+
+  const im = res.transactions.find(t => t.method === 'iM뱅크');
+  assert.ok(im);
+  assert.equal(im.amount, 20000);
+  assert.equal(im.merchant, '토스 유유진');
+
+  // 같은 화면을 한 번 더 캡처하면 3건 모두 중복 제외
+  const res2 = gas.apiCall({ action: 'ingest', secret: 'pw1234', rawText: raw, source: 'ocr' });
+  assert.equal(res2.ok, true);
+  assert.equal(res2.skipped, true);
+  assert.equal(res2.addedCount, 0);
+  assert.equal(res2.skippedCount, 3);
+});
+
+test('카드앱 이용내역 리스트(여러 건)와 같은 날 시간만 다른 동일 금액 결제를 정확히 구분한다', () => {
+  const gas = loadGasRuntime();
+  gas.apiCall({ action: 'setupSecret', newSecret: 'pw1234' });
+
+  const raw = `신한카드
+이용내역
+12.27 09:15
+투썸플레이스 대구점
+일시불 5,500원
+12.27 14:30
+투썸플레이스 대구점
+일시불 5,500원
+12.27 12:05
+동네짬뽕
+일시불 11,000원`;
+
+  const res = gas.apiCall({ action: 'ingest', secret: 'pw1234', rawText: raw, source: 'ocr' });
+  assert.equal(res.ok, true);
+  assert.equal(res.addedCount, 3);
+  assert.equal(res.skippedCount, 0);
+  assert.equal(res.transactions.every(t => t.method === '신한카드'), true);
+  assert.equal(res.transactions[0].time, '09:15');
+  assert.equal(res.transactions[1].time, '14:30');
+  assert.equal(res.transactions[2].merchant, '동네짬뽕');
+  assert.equal(res.transactions[2].amount, 11000);
+});
+
+test('어제·오후 시간 표기 및 한 줄짜리 다중 문자([Web발신]) 파싱이 정상 동작한다', () => {
+  const gas = loadGasRuntime();
+  gas.apiCall({ action: 'setupSecret', newSecret: 'pw1234' });
+
+  const raw = `[Web발신]
+신한카드(5291)승인 홍*동 8,500원(일시불) 12/27 12:10 동네짬뽕
+[Web발신]
+롯데카드 승인 15,000원 어제 오후 2:15 파스쿠찌`;
+
+  const res = gas.apiCall({ action: 'ingest', secret: 'pw1234', rawText: raw, source: 'sms' });
+  assert.equal(res.ok, true);
+  assert.equal(res.addedCount, 2);
+  const first = res.transactions[0];
+  const second = res.transactions[1];
+  assert.equal(first.method, '신한카드');
+  assert.equal(first.merchant, '동네짬뽕');
+  assert.equal(first.amount, 8500);
+  assert.equal(second.method, '롯데카드');
+  assert.equal(second.merchant, '파스쿠찌');
+  assert.equal(second.amount, 15000);
+  assert.equal(second.time, '14:15');
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const yStr = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
+  assert.equal(second.date, yStr);
+});
+
 
