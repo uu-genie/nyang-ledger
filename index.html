@@ -185,6 +185,7 @@
           <div class="w-full h-3 bg-[#F6E9DC] rounded-full overflow-hidden">
             <div id="budgetBar" class="h-full bg-[#EE8959] rounded-full transition-all duration-300" style="width: 0%"></div>
           </div>
+          <div id="dailyAllowanceText" class="mt-2 text-[11.5px] font-bold text-[#6E5446] bg-[#FFF7EE] border border-[#F3E4D5] rounded-xl px-3 py-1.5 num"></div>
 
           <div class="grid grid-cols-3 gap-2 mt-4 pt-3.5 border-t border-[#F4E8DC]">
             <div>
@@ -324,16 +325,17 @@
 
       <!-- STATS VIEW -->
       <section id="view-stats" class="hidden space-y-4 fade-up">
-        <div class="card p-4">
-          <div class="flex items-center justify-between mb-3">
-            <h2 class="text-[15px] font-extrabold text-[#3D2C24]">주차별 지출 추이</h2>
+        <!-- MoM Comparison Card -->
+        <div class="card p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-[15px] font-extrabold text-[#3D2C24]">지난달 대비 지출 변화</h2>
             <span id="statsMonthTag" class="text-[11.5px] font-semibold text-[#8C7263]">2026년 12월</span>
           </div>
-          <div class="relative h-52">
-            <canvas id="weeklyBarChart"></canvas>
-          </div>
+          <div id="statsMomSummary" class="rounded-2xl bg-[#FFF7EE] border border-[#F3E4D5] px-3.5 py-2.5 text-[13px] font-extrabold text-[#3D2C24]"></div>
+          <div id="statsMomList" class="grid grid-cols-2 gap-2"></div>
         </div>
 
+        <!-- Card / Payment Method Spending & Targets -->
         <div class="card p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
             <div>
@@ -342,6 +344,75 @@
             </div>
           </div>
           <div id="statsMethodList" class="space-y-3"></div>
+        </div>
+
+        <!-- Fixed vs Variable Expense Card -->
+        <div class="card p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-[15px] font-extrabold text-[#3D2C24]">고정비 vs 변동비(생활비)</h2>
+              <p class="text-[11px] text-[#8C7263] mt-0.5">반복 지출·공과금·구독통신과 일반 생활비를 나눠서 봐요</p>
+            </div>
+          </div>
+          <div class="w-full h-3.5 bg-[#F4E6D8] rounded-full overflow-hidden flex">
+            <div id="statsFixedBar" class="h-full bg-[#7C6A9A] transition-all duration-300" style="width:0%"></div>
+            <div id="statsVarBar" class="h-full bg-[#EE8959] transition-all duration-300" style="width:0%"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="rounded-2xl bg-[#F6F3FA] border border-[#E7E0F2] p-3">
+              <div class="flex items-center justify-between text-[11px] font-bold text-[#6E5C8A]">
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#7C6A9A]"></span>고정비</span>
+                <span id="statsFixedPct" class="num">0%</span>
+              </div>
+              <div id="statsFixedVal" class="text-[15px] font-extrabold text-[#3D2C24] num mt-1">0원</div>
+              <div id="statsFixedCount" class="text-[10.5px] text-[#8C7263] mt-0.5 num">0건</div>
+            </div>
+            <div class="rounded-2xl bg-[#FFF6EE] border border-[#F3DFCE] p-3">
+              <div class="flex items-center justify-between text-[11px] font-bold text-[#C86437]">
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#EE8959]"></span>변동비</span>
+                <span id="statsVarPct" class="num">0%</span>
+              </div>
+              <div id="statsVarVal" class="text-[15px] font-extrabold text-[#3D2C24] num mt-1">0원</div>
+              <div id="statsVarCount" class="text-[10.5px] text-[#8C7263] mt-0.5 num">0건</div>
+            </div>
+          </div>
+          <div id="statsFixedNote" class="text-[11px] text-[#8C7263] truncate"></div>
+        </div>
+
+        <!-- Weekly Bar Chart -->
+        <div class="card p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-[15px] font-extrabold text-[#3D2C24]">주차별 지출 추이</h2>
+            <span class="text-[11px] font-semibold text-[#9A8072]">이번 달 기준</span>
+          </div>
+          <div class="relative h-52">
+            <canvas id="weeklyBarChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Annual 12-Month Trend Card -->
+        <div class="card p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 id="annualYearTitle" class="text-[15px] font-extrabold text-[#3D2C24]">2026년 월별 수입 · 지출 · 저축</h2>
+            <span id="annualSavingsRate" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#E6F6EE] text-[#3F8D65] num">저축률 0%</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 bg-[#FFF8F1] rounded-2xl p-2.5 border border-[#F4E8DC] text-center">
+            <div>
+              <div class="text-[10.5px] text-[#8C7263] font-semibold">연간 수입</div>
+              <div id="annualIncomeVal" class="text-[12.5px] font-extrabold text-[#459A6E] num mt-0.5">0원</div>
+            </div>
+            <div>
+              <div class="text-[10.5px] text-[#8C7263] font-semibold">연간 지출</div>
+              <div id="annualExpenseVal" class="text-[12.5px] font-extrabold text-[#D97040] num mt-0.5">0원</div>
+            </div>
+            <div>
+              <div class="text-[10.5px] text-[#8C7263] font-semibold">순저축</div>
+              <div id="annualSavingsVal" class="text-[12.5px] font-extrabold text-[#3D2C24] num mt-0.5">0원</div>
+            </div>
+          </div>
+          <div class="relative h-56">
+            <canvas id="annualTrendChart"></canvas>
+          </div>
         </div>
 
         <div class="card p-4">
@@ -1195,6 +1266,7 @@
 
     let homeDonutChart = null;
     let weeklyBarChart = null;
+    let annualTrendChart = null;
 
     function loadState() {
       if (!getActiveSecret()) return;
@@ -1362,17 +1434,52 @@
       else if (pct >= 80) moodText.textContent = '조금만 더 아끼면 이번 달 성공이에요!';
       else moodText.textContent = '돼지저금통을 아주 잘 지키고 있어요!';
 
-      // Cat Gallery Carousel
+      const dailyEl = document.getElementById('dailyAllowanceText');
+      if (dailyEl) {
+        const nowD = new Date();
+        const daysInMonth = new Date(state.year, state.month, 0).getDate();
+        const remBudget = state.budget - expense;
+        const isCurrentMonth = state.year === nowD.getFullYear() && state.month === (nowD.getMonth() + 1);
+        const isPastMonth = state.year < nowD.getFullYear() || (state.year === nowD.getFullYear() && state.month < (nowD.getMonth() + 1));
+        if (state.budget <= 0) {
+          dailyEl.textContent = '목표 예산을 설정하면 하루 권장 지출을 계산해 드려요 🐾';
+          dailyEl.className = 'mt-2 text-[11.5px] font-bold text-[#8C7263] bg-[#FFF7EE] border border-[#F3E4D5] rounded-xl px-3 py-1.5 num';
+        } else if (isCurrentMonth) {
+          const remDays = Math.max(1, daysInMonth - nowD.getDate() + 1);
+          if (remBudget >= 0) {
+            const perDay = Math.floor(remBudget / remDays);
+            dailyEl.textContent = `남은 ${remDays}일 동안 하루 평균 ${fmtKRW(perDay)} 쓰면 예산 성공 🐾`;
+            dailyEl.className = 'mt-2 text-[11.5px] font-bold text-[#3F8D65] bg-[#EDF9F2] border border-[#D4EEDF] rounded-xl px-3 py-1.5 num';
+          } else {
+            dailyEl.textContent = `예산을 ${fmtKRW(Math.abs(remBudget))} 초과했어요 · 남은 ${remDays}일 절약 모드!`;
+            dailyEl.className = 'mt-2 text-[11.5px] font-bold text-[#D95555] bg-[#FFF2F2] border border-[#F6D6D6] rounded-xl px-3 py-1.5 num';
+          }
+        } else if (isPastMonth) {
+          if (remBudget >= 0) {
+            dailyEl.textContent = `${getMonthLabel()} 예산에서 ${fmtKRW(remBudget)} 절약 성공 🐾`;
+            dailyEl.className = 'mt-2 text-[11.5px] font-bold text-[#3F8D65] bg-[#EDF9F2] border border-[#D4EEDF] rounded-xl px-3 py-1.5 num';
+          } else {
+            dailyEl.textContent = `${getMonthLabel()} 예산 대비 ${fmtKRW(Math.abs(remBudget))} 초과 지출`;
+            dailyEl.className = 'mt-2 text-[11.5px] font-bold text-[#D95555] bg-[#FFF2F2] border border-[#F6D6D6] rounded-xl px-3 py-1.5 num';
+          }
+        } else {
+          const perDay = Math.floor(state.budget / daysInMonth);
+          dailyEl.textContent = `${daysInMonth}일 기준 하루 평균 ${fmtKRW(perDay)} 예산 계획 🐾`;
+          dailyEl.className = 'mt-2 text-[11.5px] font-bold text-[#6E5446] bg-[#FFF7EE] border border-[#F3E4D5] rounded-xl px-3 py-1.5 num';
+        }
+      }
+
+      // Cat Gallery Carousel (tap to filter History by category)
       const galleryCats = ['식비', '카페', '문화생활', '생필품', '쇼핑', '교통', '구독·통신', '병원·의료', '선물·경조사', '공과금', '미용', '교육', '편의점·마트', '급여·수입'];
       const galleryEl = document.getElementById('catGalleryRow');
       galleryEl.innerHTML = galleryCats.map(cat => {
         const val = cat === '급여·수입' ? income : (byCat[cat] || 0);
         return `
-          <div class="card shrink-0 w-[92px] p-2 text-center flex flex-col items-center gap-1">
-            <img src="${getCatImg(cat)}" alt="${cat}" class="w-16 h-16 rounded-2xl cat-img" />
-            <div class="text-[11px] font-bold text-[#3D2C24] truncate w-full">${cat}</div>
+          <button type="button" data-cat-jump="${escapeHtml(cat)}" class="card shrink-0 w-[92px] p-2 text-center flex flex-col items-center gap-1 active:scale-95 hover:border-[#EE8959] transition cursor-pointer">
+            <img src="${getCatImg(cat)}" alt="${escapeHtml(cat)}" class="w-16 h-16 rounded-2xl cat-img" />
+            <div class="text-[11px] font-bold text-[#3D2C24] truncate w-full">${escapeHtml(cat)}</div>
             <div class="text-[10.5px] font-extrabold num ${cat === '급여·수입' ? 'text-[#459A6E]' : 'text-[#8C7263]'}">${val >= 10000 ? Math.round(val / 10000) + '만' : (val > 0 ? val.toLocaleString() : '0')}원</div>
-          </div>
+          </button>
         `;
       }).join('');
 
@@ -1693,6 +1800,113 @@
       const list = getMonthTransactions();
       const { expense, byCat } = computeTotals(list);
 
+      // 1) 지난달 대비 증감 비교
+      const prevYear = state.month === 1 ? state.year - 1 : state.year;
+      const prevMonth = state.month === 1 ? 12 : state.month - 1;
+      const prevPrefix = `${prevYear}-${String(prevMonth).padStart(2, '0')}`;
+      const prevList = state.transactions.filter(t => (t.date || '').startsWith(prevPrefix));
+      const prevTotals = computeTotals(prevList);
+
+      const momSumEl = document.getElementById('statsMomSummary');
+      const momListEl = document.getElementById('statsMomList');
+      if (momSumEl) {
+        if (!prevList.length) {
+          momSumEl.textContent = `${prevMonth}월 기록이 없어 비교 데이터가 아직 없어요 🐾`;
+          momSumEl.className = 'rounded-2xl bg-[#FFF7EE] border border-[#F3E4D5] px-3.5 py-2.5 text-[12.5px] font-bold text-[#8C7263]';
+        } else {
+          const diff = expense - prevTotals.expense;
+          const pctDiff = prevTotals.expense > 0 ? Math.round((diff / prevTotals.expense) * 100) : 0;
+          if (diff < 0) {
+            momSumEl.innerHTML = `${prevMonth}월보다 <span class="text-[#3F8D65] num">${fmtKRW(Math.abs(diff))}</span> 덜 썼어요 <span class="text-[#3F8D65] text-[12px] num">(${pctDiff}%)</span> 🐾`;
+            momSumEl.className = 'rounded-2xl bg-[#EDF9F2] border border-[#D4EEDF] px-3.5 py-2.5 text-[13px] font-extrabold text-[#3D2C24]';
+          } else if (diff > 0) {
+            momSumEl.innerHTML = `${prevMonth}월보다 <span class="text-[#D95555] num">${fmtKRW(diff)}</span> 더 썼어요 <span class="text-[#D95555] text-[12px] num">(+${pctDiff}%)</span>`;
+            momSumEl.className = 'rounded-2xl bg-[#FFF3F0] border border-[#F5D6CE] px-3.5 py-2.5 text-[13px] font-extrabold text-[#3D2C24]';
+          } else {
+            momSumEl.textContent = `${prevMonth}월과 지출 금액이 똑같아요!`;
+            momSumEl.className = 'rounded-2xl bg-[#FFF7EE] border border-[#F3E4D5] px-3.5 py-2.5 text-[13px] font-extrabold text-[#3D2C24]';
+          }
+        }
+      }
+      if (momListEl) {
+        const allCats = new Set([...Object.keys(byCat), ...Object.keys(prevTotals.byCat || {})]);
+        const deltas = [];
+        allCats.forEach(cat => {
+          const curVal = byCat[cat] || 0;
+          const prevVal = (prevTotals.byCat || {})[cat] || 0;
+          const d = curVal - prevVal;
+          if (d !== 0) deltas.push({ cat, curVal, prevVal, diff: d });
+        });
+        deltas.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+        momListEl.innerHTML = prevList.length && deltas.length
+          ? deltas.slice(0, 6).map(item => {
+              const isDown = item.diff < 0;
+              const badgeCls = isDown ? 'text-[#3F8D65]' : 'text-[#D95555]';
+              const sign = isDown ? '-' : '+';
+              return `
+                <button type="button" data-cat-jump="${escapeHtml(item.cat)}" class="flex items-center gap-2 rounded-2xl bg-[#FFFBF6] border border-[#F3E6D8] p-2.5 text-left active:scale-95 transition">
+                  <img src="${getCatImg(item.cat)}" alt="${escapeHtml(item.cat)}" class="w-8 h-8 rounded-xl cat-img shrink-0" />
+                  <div class="min-w-0 flex-1">
+                    <div class="text-[11.5px] font-bold text-[#3D2C24] truncate">${escapeHtml(item.cat)}</div>
+                    <div class="text-[11.5px] font-extrabold num ${badgeCls}">${sign}${fmtCompactKRW(Math.abs(item.diff))}원</div>
+                  </div>
+                </button>
+              `;
+            }).join('')
+          : '';
+      }
+
+      // 2) 고정비 vs 변동비(생활비) 구분
+      const FIXED_CATS = new Set(['공과금', '구독·통신']);
+      const recMerchants = new Set(
+        (Array.isArray(state.recurring) ? state.recurring : [])
+          .filter(r => r && r.type !== 'income' && r.merchant)
+          .map(r => String(r.merchant).trim().toLowerCase())
+      );
+      let fixedAmt = 0, fixedCount = 0;
+      let varAmt = 0, varCount = 0;
+      const fixedNames = [];
+      for (const t of list) {
+        if (t.type !== 'expense' && t.type !== 'refund') continue;
+        const amt = Number(t.amount) || 0;
+        const mLow = String(t.merchant || '').trim().toLowerCase();
+        const isFixed = t.source === 'recurring' || FIXED_CATS.has(t.category) || (mLow && recMerchants.has(mLow));
+        if (t.type === 'expense') {
+          if (isFixed) {
+            fixedAmt += amt;
+            fixedCount += 1;
+            if (t.merchant && !fixedNames.includes(t.merchant)) fixedNames.push(t.merchant);
+          } else {
+            varAmt += amt;
+            varCount += 1;
+          }
+        } else if (t.type === 'refund') {
+          if (isFixed) fixedAmt = Math.max(0, fixedAmt - amt);
+          else varAmt = Math.max(0, varAmt - amt);
+        }
+      }
+      const fvTotal = fixedAmt + varAmt;
+      const fixedPct = fvTotal > 0 ? Math.round((fixedAmt / fvTotal) * 100) : 0;
+      const varPct = fvTotal > 0 ? Math.max(0, 100 - fixedPct) : 0;
+      const fBar = document.getElementById('statsFixedBar');
+      const vBar = document.getElementById('statsVarBar');
+      if (fBar) fBar.style.width = `${fixedPct}%`;
+      if (vBar) vBar.style.width = `${varPct}%`;
+      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+      setTxt('statsFixedPct', `${fixedPct}%`);
+      setTxt('statsVarPct', `${varPct}%`);
+      setTxt('statsFixedVal', fmtKRW(fixedAmt));
+      setTxt('statsVarVal', fmtKRW(varAmt));
+      setTxt('statsFixedCount', `${fixedCount}건`);
+      setTxt('statsVarCount', `${varCount}건`);
+      setTxt(
+        'statsFixedNote',
+        fixedNames.length
+          ? `주요 고정비: ${fixedNames.slice(0, 4).join(', ')}${fixedNames.length > 4 ? ` 외 ${fixedNames.length - 4}건` : ''}`
+          : '이번 달 고정비(반복·공과금·구독) 내역이 없어요.'
+      );
+
+      // 3) 주차별 지출 추이
       const weeks = [0, 0, 0, 0];
       for (const t of list) {
         const day = Number((t.date || '').split('-')[2]) || 1;
@@ -1733,7 +1947,106 @@
         }
       });
 
-      // 카드 · 결제수단별 지출 & 목표 실적 게이지
+      // 4) 연간(12개월) 수입 · 지출 · 순저축 추이
+      const yStr = String(state.year);
+      const mInc = new Array(12).fill(0);
+      const mExp = new Array(12).fill(0);
+      for (const t of state.transactions) {
+        if (!t.date || !t.date.startsWith(yStr + '-')) continue;
+        const mIdx = (Number(t.date.split('-')[1]) || 1) - 1;
+        if (mIdx < 0 || mIdx > 11) continue;
+        const amt = Number(t.amount) || 0;
+        if (t.type === 'income') mInc[mIdx] += amt;
+        else if (t.type === 'expense') mExp[mIdx] += amt;
+        else if (t.type === 'refund') mExp[mIdx] = Math.max(0, mExp[mIdx] - amt);
+      }
+      const mSav = mInc.map((inc, i) => inc - mExp[i]);
+      const yrInc = mInc.reduce((a, b) => a + b, 0);
+      const yrExp = mExp.reduce((a, b) => a + b, 0);
+      const yrSav = yrInc - yrExp;
+      const savRate = yrInc > 0 ? Math.round((yrSav / yrInc) * 100) : 0;
+
+      setTxt('annualYearTitle', `${state.year}년 월별 수입 · 지출 · 저축`);
+      setTxt('annualIncomeVal', fmtCompactKRW(yrInc) + '원');
+      setTxt('annualExpenseVal', fmtCompactKRW(yrExp) + '원');
+      const savEl = document.getElementById('annualSavingsVal');
+      if (savEl) {
+        savEl.textContent = `${yrSav < 0 ? '-' : ''}${fmtCompactKRW(Math.abs(yrSav))}원`;
+        savEl.className = `text-[12.5px] font-extrabold num mt-0.5 ${yrSav >= 0 ? 'text-[#3F8D65]' : 'text-[#D95555]'}`;
+      }
+      const rateEl = document.getElementById('annualSavingsRate');
+      if (rateEl) {
+        rateEl.textContent = yrInc > 0 ? `저축률 ${savRate}%` : '수입 없음';
+        rateEl.className = `text-[11px] font-bold px-2 py-0.5 rounded-full num ${savRate >= 0 ? 'bg-[#E6F6EE] text-[#3F8D65]' : 'bg-[#FFF0F0] text-[#D95555]'}`;
+      }
+
+      const annualCanvas = document.getElementById('annualTrendChart');
+      if (annualCanvas) {
+        if (annualTrendChart) annualTrendChart.destroy();
+        annualTrendChart = new Chart(annualCanvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'],
+            datasets: [
+              {
+                type: 'bar',
+                label: '수입',
+                data: mInc,
+                backgroundColor: '#73C298',
+                borderRadius: 6,
+                maxBarThickness: 12
+              },
+              {
+                type: 'bar',
+                label: '지출',
+                data: mExp,
+                backgroundColor: '#EE8959',
+                borderRadius: 6,
+                maxBarThickness: 12
+              },
+              {
+                type: 'line',
+                label: '순저축',
+                data: mSav,
+                borderColor: '#4E392E',
+                backgroundColor: '#4E392E',
+                borderWidth: 2,
+                pointRadius: 2.5,
+                tension: 0.3
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                display: true,
+                position: 'bottom',
+                labels: { boxWidth: 10, font: { size: 11, weight: 'bold' }, color: '#6E5446', padding: 10 }
+              },
+              tooltip: {
+                callbacks: {
+                  label: c => ` ${c.dataset.label}: ${fmtKRW(c.raw)}`
+                }
+              }
+            },
+            scales: {
+              y: {
+                grid: { color: '#F5EBE0' },
+                ticks: {
+                  font: { size: 10 },
+                  callback: v => Math.abs(v) >= 10000 ? `${Math.round(v / 10000)}만` : v
+                }
+              },
+              x: { grid: { display: false }, ticks: { font: { size: 10.5, weight: 'bold' }, color: '#6E5446' } }
+            }
+          }
+        });
+      }
+
+      // 5) 카드 · 결제수단별 지출 & 목표 실적 게이지
       const methodMap = {};
       for (const t of list) {
         const m = String(t.method || '기타 결제').trim() || '기타 결제';
@@ -1805,24 +2118,25 @@
         }).join('') : '<div class="text-[13px] text-[#8C7263] py-4 text-center">이번 달 결제 내역이 없습니다.</div>';
       }
 
+      // 6) 카테고리별 고양이 리포트 (탭하면 내역 필터 이동)
       const catList = document.getElementById('statsCategoryList');
       const entries = Object.entries(byCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
       catList.innerHTML = entries.length ? entries.map(([cat, val]) => {
         const pct = expense > 0 ? Math.round((val / expense) * 100) : 0;
         const color = CAT_COLORS[cat] || '#B8A394';
         return `
-          <div class="flex items-center gap-3">
+          <button type="button" data-cat-jump="${escapeHtml(cat)}" class="w-full flex items-center gap-3 text-left rounded-2xl p-1 -mx-1 hover:bg-[#FFF8F1] active:scale-[0.99] transition">
             <img src="${getCatImg(cat)}" alt="${escapeHtml(cat)}" class="w-11 h-11 rounded-2xl cat-img shrink-0" />
             <div class="flex-1 min-w-0 space-y-1">
               <div class="flex items-center justify-between text-[12.5px]">
-                <span class="font-bold text-[#3D2C24]">${escapeHtml(cat)}</span>
+                <span class="font-bold text-[#3D2C24]">${escapeHtml(cat)} <span class="text-[#A48B7C]">›</span></span>
                 <span class="font-extrabold num text-[#3D2C24]">${fmtKRW(val)} <span class="text-[#8C7263] font-medium">(${pct}%)</span></span>
               </div>
               <div class="w-full h-2.5 bg-[#F6E9DC] rounded-full overflow-hidden">
                 <div class="h-full rounded-full" style="width:${pct}%; background:${color}"></div>
               </div>
             </div>
-          </div>
+          </button>
         `;
       }).join('') : '<div class="text-[13px] text-[#8C7263] py-4 text-center">지출 데이터가 없습니다.</div>';
     }
@@ -2723,10 +3037,27 @@
           const methodName = filterMethodBtn.dataset.filterMethod || '';
           state.search = methodName;
           state.histScope = 'month';
+          state.histType = 'all';
           state.histLimit = 80;
           state.selectedDate = null;
+          document.querySelectorAll('#typeFilters .chip').forEach(b => b.classList.toggle('active', b.dataset.type === 'all'));
           const searchEl = document.getElementById('searchInput');
           if (searchEl) searchEl.value = methodName;
+          switchTab('history');
+          return;
+        }
+        const catJumpBtn = e.target.closest('[data-cat-jump]');
+        if (catJumpBtn) {
+          const catName = catJumpBtn.dataset.catJump || '';
+          const nextType = catName === '급여·수입' ? 'income' : 'all';
+          state.search = catName;
+          state.histScope = 'month';
+          state.histType = nextType;
+          state.histLimit = 80;
+          state.selectedDate = null;
+          document.querySelectorAll('#typeFilters .chip').forEach(b => b.classList.toggle('active', b.dataset.type === nextType));
+          const searchEl = document.getElementById('searchInput');
+          if (searchEl) searchEl.value = catName;
           switchTab('history');
           return;
         }
