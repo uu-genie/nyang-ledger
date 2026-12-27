@@ -264,7 +264,7 @@
               <span class="text-[#8C7263]">지출 <strong id="calMonthExpense" class="text-[#D97040] num">0원</strong></span>
               <span class="text-[#8C7263]">수입 <strong id="calMonthIncome" class="text-[#459A6E] num">0원</strong></span>
             </div>
-            <span class="text-[10.5px] text-[#A48B7C] font-semibold">날짜 탭해서 보기</span>
+            <span class="text-[10.5px] text-[#A48B7C] font-semibold">좌우 밀기 · 날짜 탭</span>
           </div>
 
           <div class="grid grid-cols-7 text-center text-[11px] font-bold pt-0.5">
@@ -299,18 +299,16 @@
               <i data-lucide="x" class="w-3.5 h-3.5"></i>
             </button>
           </div>
-          <div class="flex items-center justify-between gap-2">
-            <div class="inline-flex items-center gap-1 bg-[#FFF7EE] p-1 rounded-2xl border border-[#F0E3D6]" id="scopeFilters">
-              <button type="button" data-scope="month" class="chip active px-2.5 py-1 rounded-xl text-[11.5px] font-bold text-[#6E5446] transition">이번 달</button>
-              <button type="button" data-scope="year" id="scopeYearBtn" class="chip px-2.5 py-1 rounded-xl text-[11.5px] font-bold text-[#6E5446] transition">올해</button>
-              <button type="button" data-scope="all" class="chip px-2.5 py-1 rounded-xl text-[11.5px] font-bold text-[#6E5446] transition">전체 기간</button>
-            </div>
-            <div class="flex gap-1 overflow-x-auto no-scrollbar" id="typeFilters">
-              <button type="button" data-type="all" class="chip active shrink-0 px-2.5 py-1 rounded-full text-[11.5px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446]">전체</button>
-              <button type="button" data-type="expense" class="chip shrink-0 px-2.5 py-1 rounded-full text-[11.5px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446]">지출</button>
-              <button type="button" data-type="income" class="chip shrink-0 px-2.5 py-1 rounded-full text-[11.5px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446]">수입</button>
-              <button type="button" data-type="refund" class="chip shrink-0 px-2.5 py-1 rounded-full text-[11.5px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446]">취소</button>
-            </div>
+          <div class="grid grid-cols-3 gap-1 bg-[#FFF7EE] p-1 rounded-2xl border border-[#F0E3D6]" id="scopeFilters">
+            <button type="button" data-scope="month" class="chip active py-1.5 rounded-xl text-[12px] font-bold text-[#6E5446] whitespace-nowrap text-center transition">이번 달</button>
+            <button type="button" data-scope="year" id="scopeYearBtn" class="chip py-1.5 rounded-xl text-[12px] font-bold text-[#6E5446] whitespace-nowrap text-center transition">올해</button>
+            <button type="button" data-scope="all" class="chip py-1.5 rounded-xl text-[12px] font-bold text-[#6E5446] whitespace-nowrap text-center transition">전체 기간</button>
+          </div>
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="typeFilters">
+            <button type="button" data-type="all" class="chip active shrink-0 px-3 py-1 rounded-full text-[12px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446] whitespace-nowrap">전체</button>
+            <button type="button" data-type="expense" class="chip shrink-0 px-3 py-1 rounded-full text-[12px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446] whitespace-nowrap">지출</button>
+            <button type="button" data-type="income" class="chip shrink-0 px-3 py-1 rounded-full text-[12px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446] whitespace-nowrap">수입</button>
+            <button type="button" data-type="refund" class="chip shrink-0 px-3 py-1 rounded-full text-[12px] font-bold border border-[#EBDCCB] bg-white text-[#6E5446] whitespace-nowrap">취소</button>
           </div>
           <div id="historySummaryBar" class="hidden rounded-2xl bg-[#FFF6EC] border border-[#F2DFCE] px-3 py-2.5 space-y-1">
             <div class="flex items-center justify-between gap-2">
@@ -353,6 +351,7 @@
               <h2 class="text-[15px] font-extrabold text-[#3D2C24]">고정비 vs 변동비(생활비)</h2>
               <p class="text-[11px] text-[#8C7263] mt-0.5">반복 지출·공과금·구독통신과 일반 생활비를 나눠서 봐요</p>
             </div>
+            <button id="toggleFixedDetailBtn" type="button" class="text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-[#F3EEF9] text-[#6E5C8A] whitespace-nowrap active:scale-95 transition shrink-0">제외 관리 ▾</button>
           </div>
           <div class="w-full h-3.5 bg-[#F4E6D8] rounded-full overflow-hidden flex">
             <div id="statsFixedBar" class="h-full bg-[#7C6A9A] transition-all duration-300" style="width:0%"></div>
@@ -377,6 +376,7 @@
             </div>
           </div>
           <div id="statsFixedNote" class="text-[11px] text-[#8C7263] truncate"></div>
+          <div id="statsFixedDetailList" class="hidden pt-2 border-t border-[#F4E8DC] space-y-2"></div>
         </div>
 
         <!-- Weekly Bar Chart -->
@@ -969,6 +969,8 @@
       recurring: [],
       paymentMethods: DEFAULT_PAYMENT_METHODS.slice(),
       cardTargets: {},
+      fixedExcludedIds: [],
+      showFixedDetail: false,
       editingCardTarget: null,
       editingRecId: null,
       recModalType: 'expense',
@@ -1031,6 +1033,7 @@
       state.transactions = [];
       state.recurring = [];
       state.cardTargets = {};
+      state.fixedExcludedIds = [];
       state.sheetUrl = '';
       try {
         localStorage.removeItem(SECRET_STORAGE_KEY);
@@ -1146,6 +1149,9 @@
       }
       if (res.cardTargets && typeof res.cardTargets === 'object' && !Array.isArray(res.cardTargets)) {
         state.cardTargets = res.cardTargets;
+      }
+      if (Array.isArray(res.fixedExcludedIds)) {
+        state.fixedExcludedIds = res.fixedExcludedIds;
       }
       saveState();
       renderAll();
@@ -1264,6 +1270,10 @@
       return postGasPayload({ action: 'setCardTargets', cardTargets });
     }
 
+    async function saveFixedExcludedToSheet(fixedExcludedIds) {
+      return postGasPayload({ action: 'setFixedExcluded', fixedExcludedIds });
+    }
+
     let homeDonutChart = null;
     let weeklyBarChart = null;
     let annualTrendChart = null;
@@ -1284,6 +1294,9 @@
           if (parsed.cardTargets && typeof parsed.cardTargets === 'object' && !Array.isArray(parsed.cardTargets)) {
             state.cardTargets = parsed.cardTargets;
           }
+          if (Array.isArray(parsed.fixedExcludedIds)) {
+            state.fixedExcludedIds = parsed.fixedExcludedIds;
+          }
         }
       } catch (e) {}
     }
@@ -1296,6 +1309,7 @@
           recurring: state.recurring,
           paymentMethods: state.paymentMethods,
           cardTargets: state.cardTargets,
+          fixedExcludedIds: state.fixedExcludedIds,
           transactions: state.transactions
         }));
       } catch (e) {}
@@ -1856,29 +1870,36 @@
           : '';
       }
 
-      // 2) 고정비 vs 변동비(생활비) 구분
+      // 2) 고정비 vs 변동비(생활비) 구분 (개별 내역 1건 제외·복구 지원)
       const FIXED_CATS = new Set(['공과금', '구독·통신']);
       const recMerchants = new Set(
         (Array.isArray(state.recurring) ? state.recurring : [])
           .filter(r => r && r.type !== 'income' && r.merchant)
           .map(r => String(r.merchant).trim().toLowerCase())
       );
+      const excludedFixedSet = new Set(Array.isArray(state.fixedExcludedIds) ? state.fixedExcludedIds : []);
       let fixedAmt = 0, fixedCount = 0;
       let varAmt = 0, varCount = 0;
       const fixedNames = [];
+      const fixedItems = [];
+      const excludedFixedItems = [];
       for (const t of list) {
         if (t.type !== 'expense' && t.type !== 'refund') continue;
         const amt = Number(t.amount) || 0;
         const mLow = String(t.merchant || '').trim().toLowerCase();
-        const isFixed = t.source === 'recurring' || FIXED_CATS.has(t.category) || (mLow && recMerchants.has(mLow));
+        const autoFixed = t.source === 'recurring' || FIXED_CATS.has(t.category) || (mLow && recMerchants.has(mLow));
+        const isExcluded = Boolean(t.id && excludedFixedSet.has(t.id));
+        const isFixed = autoFixed && !isExcluded;
         if (t.type === 'expense') {
           if (isFixed) {
             fixedAmt += amt;
             fixedCount += 1;
+            fixedItems.push(t);
             if (t.merchant && !fixedNames.includes(t.merchant)) fixedNames.push(t.merchant);
           } else {
             varAmt += amt;
             varCount += 1;
+            if (autoFixed && isExcluded) excludedFixedItems.push(t);
           }
         } else if (t.type === 'refund') {
           if (isFixed) fixedAmt = Math.max(0, fixedAmt - amt);
@@ -1903,8 +1924,51 @@
         'statsFixedNote',
         fixedNames.length
           ? `주요 고정비: ${fixedNames.slice(0, 4).join(', ')}${fixedNames.length > 4 ? ` 외 ${fixedNames.length - 4}건` : ''}`
-          : '이번 달 고정비(반복·공과금·구독) 내역이 없어요.'
+          : (excludedFixedItems.length ? `고정비 ${excludedFixedItems.length}건이 변동비로 제외되어 있어요.` : '이번 달 고정비(반복·공과금·구독) 내역이 없어요.')
       );
+
+      const toggleFixedBtn = document.getElementById('toggleFixedDetailBtn');
+      const fixedDetailEl = document.getElementById('statsFixedDetailList');
+      const hasManageableFixed = fixedItems.length > 0 || excludedFixedItems.length > 0;
+      if (toggleFixedBtn) {
+        toggleFixedBtn.classList.toggle('hidden', !hasManageableFixed);
+        toggleFixedBtn.textContent = state.showFixedDetail
+          ? '닫기 ▴'
+          : (excludedFixedItems.length > 0 ? `제외됨 ${excludedFixedItems.length}건 ▾` : '제외 관리 ▾');
+      }
+      if (fixedDetailEl) {
+        if (state.showFixedDetail && hasManageableFixed) {
+          let detailHtml = '';
+          if (fixedItems.length) {
+            detailHtml += `<div class="text-[11px] font-bold text-[#6E5C8A]">이번 달 고정비 항목 (${fixedItems.length}건)</div>`;
+            detailHtml += fixedItems.map(t => `
+              <div class="flex items-center justify-between gap-2 rounded-xl bg-[#FAF8FD] border border-[#EAE3F3] px-2.5 py-2">
+                <div class="min-w-0 flex-1">
+                  <div class="text-[12px] font-bold text-[#3D2C24] truncate">${escapeHtml(t.merchant || '결제 내역')}</div>
+                  <div class="text-[10.5px] text-[#8C7263] num">${fmtShortDate(t.date)} · ${escapeHtml(t.category)} · ${fmtKRW(t.amount)}</div>
+                </div>
+                <button type="button" data-exclude-fixed-id="${escapeHtml(t.id)}" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#FFF0F0] text-[#D95555] whitespace-nowrap active:scale-95 transition shrink-0">제외</button>
+              </div>
+            `).join('');
+          }
+          if (excludedFixedItems.length) {
+            detailHtml += `<div class="text-[11px] font-bold text-[#8C7263] pt-1">고정비에서 제외됨 · 변동비 포함 (${excludedFixedItems.length}건)</div>`;
+            detailHtml += excludedFixedItems.map(t => `
+              <div class="flex items-center justify-between gap-2 rounded-xl bg-[#FFF8F1] border border-[#F3E4D5] px-2.5 py-2">
+                <div class="min-w-0 flex-1">
+                  <div class="text-[12px] font-bold text-[#8C7263] line-through truncate">${escapeHtml(t.merchant || '결제 내역')}</div>
+                  <div class="text-[10.5px] text-[#A48B7C] num">${fmtShortDate(t.date)} · ${escapeHtml(t.category)} · ${fmtKRW(t.amount)}</div>
+                </div>
+                <button type="button" data-restore-fixed-id="${escapeHtml(t.id)}" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#E6F6EE] text-[#3F8D65] whitespace-nowrap active:scale-95 transition shrink-0">복구</button>
+              </div>
+            `).join('');
+          }
+          fixedDetailEl.innerHTML = detailHtml;
+          fixedDetailEl.classList.remove('hidden');
+        } else {
+          fixedDetailEl.classList.add('hidden');
+        }
+      }
 
       // 3) 주차별 지출 추이
       const weeks = [0, 0, 0, 0];
@@ -3015,11 +3079,82 @@
         renderHistory();
         if (window.lucide) lucide.createIcons();
       });
+
+      // 달력 좌우 스와이프로 이전/다음 달 이동
+      const calCardEl = document.getElementById('historyCalendarCard');
+      if (calCardEl) {
+        let swStartX = 0, swStartY = 0, swStartT = 0;
+        calCardEl.addEventListener('touchstart', (e) => {
+          if (!e.touches || e.touches.length !== 1) return;
+          swStartX = e.touches[0].clientX;
+          swStartY = e.touches[0].clientY;
+          swStartT = Date.now();
+        }, { passive: true });
+        calCardEl.addEventListener('touchend', (e) => {
+          if (!swStartT || !e.changedTouches || !e.changedTouches.length) return;
+          const dx = e.changedTouches[0].clientX - swStartX;
+          const dy = e.changedTouches[0].clientY - swStartY;
+          const dt = Date.now() - swStartT;
+          swStartT = 0;
+          if (dt < 650 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            shiftMonth(dx < 0 ? 1 : -1);
+          }
+        }, { passive: true });
+      }
+
+      const persistFixedExcluded = async (nextIds, toastMsg) => {
+        state.fixedExcludedIds = nextIds;
+        saveState();
+        renderStats();
+        try {
+          const res = await saveFixedExcludedToSheet(nextIds);
+          if (res && res.locked) {
+            handleLockedResponse(res);
+            return;
+          }
+          if (res && res.ok) {
+            if (Array.isArray(res.fixedExcludedIds)) {
+              state.fixedExcludedIds = res.fixedExcludedIds;
+              saveState();
+              renderStats();
+            }
+            setSyncUI('ok');
+            showToast(toastMsg);
+          } else {
+            showToast((res && res.message) || '고정비 설정 저장에 실패했어요.');
+          }
+        } catch (err) {
+          console.error('setFixedExcluded error:', err);
+          showToast('고정비 설정 저장 중 오류가 발생했어요.');
+        }
+      };
+
+      document.getElementById('toggleFixedDetailBtn')?.addEventListener('click', () => {
+        state.showFixedDetail = !state.showFixedDetail;
+        renderStats();
+      });
+
       document.getElementById('goStatsLink').addEventListener('click', () => switchTab('stats'));
       document.getElementById('goHistoryLink').addEventListener('click', () => switchTab('history'));
       document.getElementById('exportCsvBtn').addEventListener('click', exportCSV);
 
       document.getElementById('mainContent').addEventListener('click', (e) => {
+        const excludeFixedBtn = e.target.closest('[data-exclude-fixed-id]');
+        if (excludeFixedBtn) {
+          const txId = excludeFixedBtn.dataset.excludeFixedId;
+          const cur = Array.isArray(state.fixedExcludedIds) ? state.fixedExcludedIds.slice() : [];
+          if (txId && !cur.includes(txId)) {
+            persistFixedExcluded([...cur, txId], '이 내역 1건을 고정비에서 제외했어요 (변동비 이동) 🐾');
+          }
+          return;
+        }
+        const restoreFixedBtn = e.target.closest('[data-restore-fixed-id]');
+        if (restoreFixedBtn) {
+          const txId = restoreFixedBtn.dataset.restoreFixedId;
+          const cur = Array.isArray(state.fixedExcludedIds) ? state.fixedExcludedIds.slice() : [];
+          persistFixedExcluded(cur.filter(id => id !== txId), '이 내역을 다시 고정비로 복구했어요 🐾');
+          return;
+        }
         const loadMoreBtn = e.target.closest('#loadMoreHistoryBtn');
         if (loadMoreBtn) {
           state.histLimit = (state.histLimit || 80) + 100;

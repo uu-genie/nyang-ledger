@@ -332,6 +332,11 @@ function handleApiRequest_(body) {
       return { ok: true, cardTargets: saved };
     }
 
+    if (action === 'setFixedExcluded') {
+      const saved = setFixedExcluded_(req.fixedExcludedIds);
+      return { ok: true, fixedExcludedIds: saved };
+    }
+
     if (action === 'import') {
       const list = Array.isArray(req.transactions) ? req.transactions : [];
       const skipDuplicates = req.skipDuplicates !== false;
@@ -407,7 +412,8 @@ function getAllData_(skipAutoRecurring) {
     transactions,
     recurring: getRecurringList_(),
     paymentMethods: getPaymentMethods_(),
-    cardTargets: getCardTargets_()
+    cardTargets: getCardTargets_(),
+    fixedExcludedIds: getFixedExcluded_()
   };
 }
 
@@ -910,6 +916,49 @@ function setCardTargets_(rawMap) {
     }
   }
   sheet.appendRow(['cardTargets', serialized]);
+  return clean;
+}
+
+function getFixedExcluded_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS);
+  if (!sheet) return [];
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === 'fixedExcludedIds') {
+      try {
+        const parsed = JSON.parse(String(rows[i][1] || '[]'));
+        if (Array.isArray(parsed)) {
+          return parsed.map(v => String(v || '').trim()).filter(Boolean);
+        }
+      } catch (e) {}
+    }
+  }
+  return [];
+}
+
+function setFixedExcluded_(list) {
+  ensureSheets_();
+  const clean = [];
+  const seen = new Set();
+  const arr = Array.isArray(list) ? list : [];
+  for (let i = 0; i < arr.length; i++) {
+    const id = String(arr[i] || '').trim().slice(0, 80);
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      clean.push(id);
+      if (clean.length >= 500) break;
+    }
+  }
+  const serialized = JSON.stringify(clean);
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS);
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === 'fixedExcludedIds') {
+      sheet.getRange(i + 1, 2).setValue(serialized);
+      return clean;
+    }
+  }
+  sheet.appendRow(['fixedExcludedIds', serialized]);
   return clean;
 }
 

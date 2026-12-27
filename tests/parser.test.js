@@ -599,5 +599,20 @@ test('카드별 월 목표 실적 저장 및 조회(setCardTargets)가 정상 �
   assert.deepEqual(Object.assign({}, listRes.cardTargets), { '신한카드': 300000, '롯데카드': 500000 });
 });
 
+test('고정비 개별 제외 내역 ID 저장 및 조회(setFixedExcluded)가 정상 동작한다', () => {
+  const gas = loadGasRuntime();
+  gas.apiCall({ action: 'setupSecret', newSecret: 'pw1234' });
+  const saved = gas.apiCall({
+    action: 'setFixedExcluded',
+    secret: 'pw1234',
+    fixedExcludedIds: ['tx_1', 'tx_2', 'tx_1', '']
+  });
+  assert.equal(saved.ok, true);
+  assert.deepEqual(Array.from(saved.fixedExcludedIds), ['tx_1', 'tx_2']);
+  const listRes = gas.apiCall({ action: 'list', secret: 'pw1234' });
+  assert.deepEqual(Array.from(listRes.fixedExcludedIds), ['tx_1', 'tx_2']);
+});
+
+
 
 
