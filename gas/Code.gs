@@ -43,6 +43,14 @@ function setupSheet() {
   return '초기화 완료!';
 }
 
+function authorizeExternalApi() {
+  UrlFetchApp.fetch('https://dapi.kakao.com/v2/local/search/keyword.json?query=test', {
+    method: 'get',
+    muteHttpExceptions: true
+  });
+  return '외부 연결 권한 허용 완료!';
+}
+
 function sha256Hex_(input) {
   const bytes = Utilities.computeDigest(
     Utilities.DigestAlgorithm.SHA_256,
@@ -2096,7 +2104,7 @@ function lookupNaverLocalCategory_(merchant, overrideCreds) {
         ok: false,
         configured: true,
         category: '',
-        message: 'Apps Script 외부 연결 권한이 필요해요. Apps Script 편집기에서 setupSheet를 한 번 실행해 권한을 허용해 주세요.'
+        message: 'Apps Script 외부 연결 권한이 필요해요. Apps Script 편집기에서 authorizeExternalApi를 한 번 실행해 권한을 허용해 주세요.'
       };
     }
     return { ok: false, configured: true, category: '', message: '네이버 지도 조회 중 오류: ' + errStr };
@@ -2303,7 +2311,7 @@ function lookupKakaoLocalCategory_(merchant, overrideKey) {
         ok: false,
         configured: true,
         category: '',
-        message: 'Apps Script 외부 연결 권한이 필요해요. Apps Script 편집기에서 setupSheet를 한 번 실행해 권한을 허용해 주세요.'
+        message: 'Apps Script 외부 연결 권한이 필요해요. Apps Script 편집기에서 authorizeExternalApi를 한 번 실행해 권한을 허용해 주세요.'
       };
     }
     return { ok: false, configured: true, category: '', message: '카카오맵 조회 중 오류: ' + errStr };
