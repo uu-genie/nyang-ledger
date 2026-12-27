@@ -337,6 +337,11 @@ function handleApiRequest_(body) {
       return { ok: true, fixedExcludedIds: saved };
     }
 
+    if (action === 'setFixedIncluded') {
+      const saved = setFixedIncluded_(req.fixedIncludedIds);
+      return { ok: true, fixedIncludedIds: saved };
+    }
+
     if (action === 'import') {
       const list = Array.isArray(req.transactions) ? req.transactions : [];
       const skipDuplicates = req.skipDuplicates !== false;
@@ -357,6 +362,21 @@ function handleApiRequest_(body) {
 
     if (action === 'syncRules') {
       return syncRulesFromTxs_(Number(req.minVisits) || 2, req.includeDefaults !== false);
+    }
+
+    if (action === 'saveRule') {
+      const kw = String(req.keyword || '').trim();
+      const cat = String(req.category || '').trim();
+      if (kw.length < 2 || !cat) {
+        return { ok: false, message: '키워드(2자 이상)와 카테고리를 입력해 주세요.' };
+      }
+      saveRule_(kw, cat);
+      return { ok: true, rules: getRulesList_() };
+    }
+
+    if (action === 'deleteRule') {
+      const ok = deleteRule_(req.keyword);
+      return { ok, rules: getRulesList_() };
     }
 
     return { ok: false, message: '알 수 없는 action입니다.' };
@@ -413,7 +433,9 @@ function getAllData_(skipAutoRecurring) {
     recurring: getRecurringList_(),
     paymentMethods: getPaymentMethods_(),
     cardTargets: getCardTargets_(),
-    fixedExcludedIds: getFixedExcluded_()
+    fixedExcludedIds: getFixedExcluded_(),
+    fixedIncludedIds: getFixedIncluded_(),
+    rules: getRulesList_()
   };
 }
 
@@ -962,6 +984,68 @@ function setFixedExcluded_(list) {
   return clean;
 }
 
+function getFixedIncluded_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS);
+  if (!sheet) return [];
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === 'fixedIncludedIds') {
+      try {
+        const parsed = JSON.parse(String(rows[i][1] || '[]'));
+        if (Array.isArray(parsed)) {
+          return parsed.map(v => String(v || '').trim()).filter(Boolean);
+        }
+      } catch (e) {}
+    }
+  }
+  return [];
+}
+
+function setFixedIncluded_(list) {
+  ensureSheets_();
+  const clean = [];
+  const seen = new Set();
+  const arr = Array.isArray(list) ? list : [];
+  for (let i = 0; i < arr.length; i++) {
+    const id = String(arr[i] || '').trim().slice(0, 80);
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      clean.push(id);
+      if (clean.length >= 500) break;
+    }
+  }
+  const serialized = JSON.stringify(clean);
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS);
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === 'fixedIncludedIds') {
+      sheet.getRange(i + 1, 2).setValue(serialized);
+      return clean;
+    }
+  }
+  sheet.appendRow(['fixedIncludedIds', serialized]);
+  return clean;
+}
+
+function getRulesList_() {
+  ensureSheets_();
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_RULES);
+  if (!sheet) return [];
+  const rows = sheet.getDataRange().getValues();
+  const list = [];
+  for (let i = 1; i < rows.length; i++) {
+    const keyword = String(rows[i][0] || '').trim();
+    const category = String(rows[i][1] || '').trim();
+    if (!keyword || !category) continue;
+    list.push({
+      keyword,
+      category,
+      updatedAt: String(rows[i][2] || '').trim()
+    });
+  }
+  return list;
+}
+
 function saveRule_(merchant, category) {
   ensureSheets_();
   const key = String(merchant || '').trim().toLowerCase();
@@ -976,6 +1060,21 @@ function saveRule_(merchant, category) {
     }
   }
   sheet.appendRow([merchant.trim(), category, nowStr]);
+}
+
+function deleteRule_(keyword) {
+  ensureSheets_();
+  const key = String(keyword || '').trim().toLowerCase();
+  if (!key) return false;
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_RULES);
+  const rows = sheet.getDataRange().getValues();
+  for (let i = rows.length - 1; i >= 1; i--) {
+    if (String(rows[i][0] || '').trim().toLowerCase() === key) {
+      sheet.deleteRow(i + 1);
+      return true;
+    }
+  }
+  return false;
 }
 
 function findRuleCategory_(merchant) {
@@ -1244,7 +1343,8 @@ function syncRulesFromTxs_(minVisits, includeDefaults) {
     addedDefaults,
     addedExtracted,
     skippedDuplicates,
-    totalRules: existingEntries.length + rowsToAdd.length
+    totalRules: existingEntries.length + rowsToAdd.length,
+    rules: getRulesList_()
   };
 }
 

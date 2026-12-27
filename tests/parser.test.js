@@ -30,7 +30,10 @@ function loadGasRuntime(rulesRows = []) {
       },
       setValues: (vals) => {
         for (let r = 0; r < numRows; r++) {
-          sheets[name][row - 1 + r] = vals[r];
+          if (!sheets[name][row - 1 + r]) sheets[name][row - 1 + r] = [];
+          for (let c = 0; c < vals[r].length; c++) {
+            sheets[name][row - 1 + r][col - 1 + c] = vals[r][c];
+          }
         }
       }
     }),
@@ -612,6 +615,40 @@ test('고정비 개별 제외 내역 ID 저장 및 조회(setFixedExcluded)가 �
   const listRes = gas.apiCall({ action: 'list', secret: 'pw1234' });
   assert.deepEqual(Array.from(listRes.fixedExcludedIds), ['tx_1', 'tx_2']);
 });
+
+test('고정비 수동 포함(setFixedIncluded) 및 Rules 직접 추가·수정·삭제가 정상 동작한다', () => {
+  const gas = loadGasRuntime();
+  gas.apiCall({ action: 'setupSecret', newSecret: 'pw1234' });
+
+  const inc = gas.apiCall({
+    action: 'setFixedIncluded',
+    secret: 'pw1234',
+    fixedIncludedIds: ['tx_golf_lesson', 'tx_golf_lesson', 'tx_gym']
+  });
+  assert.equal(inc.ok, true);
+  assert.deepEqual(Array.from(inc.fixedIncludedIds), ['tx_golf_lesson', 'tx_gym']);
+
+  const added = gas.apiCall({ action: 'saveRule', secret: 'pw1234', keyword: '고바슨', category: '카페' });
+  assert.equal(added.ok, true);
+  assert.equal(added.rules.length, 1);
+  assert.equal(added.rules[0].keyword, '고바슨');
+  assert.equal(added.rules[0].category, '카페');
+
+  // 같은 키워드 카테고리 수정 시 중복 없이 업데이트
+  const updated = gas.apiCall({ action: 'saveRule', secret: 'pw1234', keyword: '고바슨', category: '식비' });
+  assert.equal(updated.ok, true);
+  assert.equal(updated.rules.length, 1);
+  assert.equal(updated.rules[0].category, '식비');
+
+  const listRes = gas.apiCall({ action: 'list', secret: 'pw1234' });
+  assert.deepEqual(Array.from(listRes.fixedIncludedIds), ['tx_golf_lesson', 'tx_gym']);
+  assert.equal(listRes.rules.length, 1);
+
+  const deleted = gas.apiCall({ action: 'deleteRule', secret: 'pw1234', keyword: '고바슨' });
+  assert.equal(deleted.ok, true);
+  assert.equal(deleted.rules.length, 0);
+});
+
 
 
 

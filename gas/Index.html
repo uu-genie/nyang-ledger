@@ -323,11 +323,24 @@
 
       <!-- STATS VIEW -->
       <section id="view-stats" class="hidden space-y-4 fade-up">
+        <!-- Stats Month Navigator -->
+        <div id="statsNavCard" class="card px-4 py-3 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1">
+            <button id="statsPrevMonth" type="button" class="p-1.5 rounded-full hover:bg-[#FFEDE2] text-[#8C7263] active:scale-95 transition" aria-label="이전 달">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            </button>
+            <span id="statsMonthTag" class="text-[15px] font-extrabold text-[#3D2C24] min-w-[96px] text-center">2026년 12월</span>
+            <button id="statsNextMonth" type="button" class="p-1.5 rounded-full hover:bg-[#FFEDE2] text-[#8C7263] active:scale-95 transition" aria-label="다음 달">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <button id="statsTodayBtn" type="button" class="text-[11.5px] font-bold text-[#D97040] bg-[#FFEDE2] px-3 py-1.5 rounded-xl whitespace-nowrap active:scale-95 transition">이번 달</button>
+        </div>
+
         <!-- MoM Comparison Card -->
         <div class="card p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-[15px] font-extrabold text-[#3D2C24]">지난달 대비 지출 변화</h2>
-            <span id="statsMonthTag" class="text-[11.5px] font-semibold text-[#8C7263]">2026년 12월</span>
           </div>
           <div id="statsMomSummary" class="rounded-2xl bg-[#FFF7EE] border border-[#F3E4D5] px-3.5 py-2.5 text-[13px] font-extrabold text-[#3D2C24]"></div>
           <div id="statsMomList" class="grid grid-cols-2 gap-2"></div>
@@ -351,7 +364,7 @@
               <h2 class="text-[15px] font-extrabold text-[#3D2C24]">고정비 vs 변동비(생활비)</h2>
               <p class="text-[11px] text-[#8C7263] mt-0.5">반복 지출·공과금·구독통신과 일반 생활비를 나눠서 봐요</p>
             </div>
-            <button id="toggleFixedDetailBtn" type="button" class="text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-[#F3EEF9] text-[#6E5C8A] whitespace-nowrap active:scale-95 transition shrink-0">제외 관리 ▾</button>
+            <button id="toggleFixedDetailBtn" type="button" class="text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-[#F3EEF9] text-[#6E5C8A] whitespace-nowrap active:scale-95 transition shrink-0">항목 관리 ▾</button>
           </div>
           <div class="w-full h-3.5 bg-[#F4E6D8] rounded-full overflow-hidden flex">
             <div id="statsFixedBar" class="h-full bg-[#7C6A9A] transition-all duration-300" style="width:0%"></div>
@@ -393,8 +406,16 @@
         <!-- Annual 12-Month Trend Card -->
         <div class="card p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <h2 id="annualYearTitle" class="text-[15px] font-extrabold text-[#3D2C24]">2026년 월별 수입 · 지출 · 저축</h2>
-            <span id="annualSavingsRate" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#E6F6EE] text-[#3F8D65] num">저축률 0%</span>
+            <div class="flex items-center gap-1 min-w-0">
+              <button id="annualPrevYear" type="button" class="p-1 rounded-full hover:bg-[#FFEDE2] text-[#8C7263] shrink-0" aria-label="이전 연도">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              </button>
+              <h2 id="annualYearTitle" class="text-[14.5px] font-extrabold text-[#3D2C24] truncate">2026년 월별 흐름</h2>
+              <button id="annualNextYear" type="button" class="p-1 rounded-full hover:bg-[#FFEDE2] text-[#8C7263] shrink-0" aria-label="다음 연도">
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <span id="annualSavingsRate" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#E6F6EE] text-[#3F8D65] whitespace-nowrap shrink-0 num">저축률 0%</span>
           </div>
           <div class="grid grid-cols-3 gap-2 bg-[#FFF8F1] rounded-2xl p-2.5 border border-[#F4E8DC] text-center">
             <div>
@@ -413,6 +434,7 @@
           <div class="relative h-56">
             <canvas id="annualTrendChart"></canvas>
           </div>
+          <p class="text-[10.5px] text-[#A48B7C] text-center">막대를 탭하면 해당 달 통계로 바로 이동해요</p>
         </div>
 
         <div class="card p-4">
@@ -492,6 +514,13 @@
               <div class="text-[11.5px] text-[#8C7263] mt-0.5">기본 분류 + 내역의 괄호 상호명을 중복 없이 정리</div>
             </div>
             <button id="syncRulesBtn" type="button" class="text-[12px] font-bold px-3.5 py-1.5 rounded-xl bg-[#FFF0E4] text-[#4E392E] active:scale-95 transition shrink-0">자동 등록</button>
+          </div>
+          <div class="flex items-center justify-between py-1 border-t border-[#F4E8DC] pt-3">
+            <div>
+              <div class="text-[13px] font-bold text-[#3D2C24]">단골 규칙(Rules) 보기 · 편집</div>
+              <div id="rulesCountDesc" class="text-[11.5px] text-[#8C7263] mt-0.5 num">등록된 규칙 0개</div>
+            </div>
+            <button id="openRulesModalBtn" type="button" class="text-[12px] font-bold px-3.5 py-1.5 rounded-xl bg-[#FFEDE2] text-[#D97040] active:scale-95 transition shrink-0">편집</button>
           </div>
           <div class="flex items-center justify-between py-1 border-t border-[#F4E8DC] pt-3">
             <div>
@@ -617,6 +646,7 @@
             </select>
           </div>
         </div>
+        <div id="merchantSuggestions" class="hidden flex flex-wrap gap-1.5 -mt-0.5"></div>
         <div class="grid grid-cols-2 gap-2.5">
           <div>
             <label class="text-[11px] font-bold text-[#8C7263]">결제수단</label>
@@ -825,6 +855,46 @@
     </div>
   </div>
 
+  <!-- Rules Manager Modal -->
+  <div id="rulesModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-[#FFFDF9] w-full max-w-[440px] max-h-[86vh] flex flex-col rounded-t-3xl sm:rounded-3xl p-5 space-y-3 fade-up shadow-2xl border-t-2 sm:border-2 border-[#F3E6D8]">
+      <div class="flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-[16px] font-extrabold text-[#3D2C24]">단골 규칙(Rules) 관리</h3>
+          <p id="rulesModalSub" class="text-[11px] text-[#8C7263] mt-0.5 num">총 0개 등록됨 · 키워드가 포함된 가맹점을 자동 분류</p>
+        </div>
+        <button id="closeRulesModal" type="button" class="p-1.5 rounded-full hover:bg-[#FFEDE2] text-[#8C7263]" aria-label="닫기">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="grid grid-cols-12 gap-1.5 shrink-0">
+        <input id="newRuleKeyword" type="text" maxlength="30" class="col-span-5 px-3 py-2 rounded-2xl bg-white border border-[#EBDCCB] text-[12.5px] font-semibold outline-none focus:border-[#EE8959]" placeholder="가맹점 키워드" />
+        <select id="newRuleCategory" class="col-span-4 px-2.5 py-2 rounded-2xl bg-white border border-[#EBDCCB] text-[12px] font-semibold outline-none focus:border-[#EE8959]">
+          <option value="식비">식비</option>
+          <option value="카페">카페</option>
+          <option value="문화생활">문화생활</option>
+          <option value="생필품">생필품</option>
+          <option value="편의점·마트">편의점·마트</option>
+          <option value="교통">교통</option>
+          <option value="쇼핑">쇼핑</option>
+          <option value="구독·통신">구독·통신</option>
+          <option value="병원·의료">병원·의료</option>
+          <option value="선물·경조사">선물·경조사</option>
+          <option value="공과금">공과금</option>
+          <option value="미용">미용</option>
+          <option value="교육">교육</option>
+          <option value="급여·수입">급여·수입</option>
+        </select>
+        <button id="addRuleBtn" type="button" class="col-span-3 py-2 rounded-2xl bg-[#4E392E] text-[#FFFBF6] text-[12px] font-extrabold active:scale-95 transition">추가</button>
+      </div>
+      <div class="relative shrink-0">
+        <i data-lucide="search" class="w-4 h-4 text-[#A48B7C] absolute left-3 top-1/2 -translate-y-1/2"></i>
+        <input id="rulesSearchInput" type="text" placeholder="규칙 키워드 또는 카테고리 검색..." class="w-full pl-9 pr-3 py-2 text-[12.5px] bg-[#FFF7EE] rounded-2xl border border-[#F0E3D6] focus:border-[#EE8959] focus:bg-white outline-none transition" />
+      </div>
+      <div id="rulesListContainer" class="flex-1 overflow-y-auto space-y-1.5 pr-0.5 min-h-[180px]"></div>
+    </div>
+  </div>
+
   <!-- Full-screen Lock / First-time Password Setup Overlay -->
   <div id="lockScreen" class="fixed inset-0 z-[100] bg-[#FFF7EE] flex items-center justify-center p-5">
     <div class="w-full max-w-[360px] bg-[#FFFDF9] rounded-3xl p-6 space-y-4 shadow-xl border-2 border-[#F3E6D8] fade-up text-center">
@@ -970,7 +1040,13 @@
       paymentMethods: DEFAULT_PAYMENT_METHODS.slice(),
       cardTargets: {},
       fixedExcludedIds: [],
+      fixedIncludedIds: [],
+      rules: [],
+      rulesSearch: '',
+      rulesLimit: 60,
       showFixedDetail: false,
+      showVarPicker: false,
+      modalCatTouched: false,
       editingCardTarget: null,
       editingRecId: null,
       recModalType: 'expense',
@@ -1034,6 +1110,8 @@
       state.recurring = [];
       state.cardTargets = {};
       state.fixedExcludedIds = [];
+      state.fixedIncludedIds = [];
+      state.rules = [];
       state.sheetUrl = '';
       try {
         localStorage.removeItem(SECRET_STORAGE_KEY);
@@ -1152,6 +1230,12 @@
       }
       if (Array.isArray(res.fixedExcludedIds)) {
         state.fixedExcludedIds = res.fixedExcludedIds;
+      }
+      if (Array.isArray(res.fixedIncludedIds)) {
+        state.fixedIncludedIds = res.fixedIncludedIds;
+      }
+      if (Array.isArray(res.rules)) {
+        state.rules = res.rules;
       }
       saveState();
       renderAll();
@@ -1274,6 +1358,18 @@
       return postGasPayload({ action: 'setFixedExcluded', fixedExcludedIds });
     }
 
+    async function saveFixedIncludedToSheet(fixedIncludedIds) {
+      return postGasPayload({ action: 'setFixedIncluded', fixedIncludedIds });
+    }
+
+    async function saveRuleToSheet(keyword, category) {
+      return postGasPayload({ action: 'saveRule', keyword, category });
+    }
+
+    async function deleteRuleFromSheet(keyword) {
+      return postGasPayload({ action: 'deleteRule', keyword });
+    }
+
     let homeDonutChart = null;
     let weeklyBarChart = null;
     let annualTrendChart = null;
@@ -1297,6 +1393,12 @@
           if (Array.isArray(parsed.fixedExcludedIds)) {
             state.fixedExcludedIds = parsed.fixedExcludedIds;
           }
+          if (Array.isArray(parsed.fixedIncludedIds)) {
+            state.fixedIncludedIds = parsed.fixedIncludedIds;
+          }
+          if (Array.isArray(parsed.rules)) {
+            state.rules = parsed.rules;
+          }
         }
       } catch (e) {}
     }
@@ -1310,6 +1412,8 @@
           paymentMethods: state.paymentMethods,
           cardTargets: state.cardTargets,
           fixedExcludedIds: state.fixedExcludedIds,
+          fixedIncludedIds: state.fixedIncludedIds,
+          rules: state.rules,
           transactions: state.transactions
         }));
       } catch (e) {}
@@ -1870,7 +1974,7 @@
           : '';
       }
 
-      // 2) 고정비 vs 변동비(생활비) 구분 (개별 내역 1건 제외·복구 지원)
+      // 2) 고정비 vs 변동비(생활비) 구분 (개별 내역 제외 · 수동 포함 지원)
       const FIXED_CATS = new Set(['공과금', '구독·통신']);
       const recMerchants = new Set(
         (Array.isArray(state.recurring) ? state.recurring : [])
@@ -1878,28 +1982,32 @@
           .map(r => String(r.merchant).trim().toLowerCase())
       );
       const excludedFixedSet = new Set(Array.isArray(state.fixedExcludedIds) ? state.fixedExcludedIds : []);
+      const includedFixedSet = new Set(Array.isArray(state.fixedIncludedIds) ? state.fixedIncludedIds : []);
       let fixedAmt = 0, fixedCount = 0;
       let varAmt = 0, varCount = 0;
       const fixedNames = [];
       const fixedItems = [];
       const excludedFixedItems = [];
+      const variableItems = [];
       for (const t of list) {
         if (t.type !== 'expense' && t.type !== 'refund') continue;
         const amt = Number(t.amount) || 0;
         const mLow = String(t.merchant || '').trim().toLowerCase();
         const autoFixed = t.source === 'recurring' || FIXED_CATS.has(t.category) || (mLow && recMerchants.has(mLow));
         const isExcluded = Boolean(t.id && excludedFixedSet.has(t.id));
-        const isFixed = autoFixed && !isExcluded;
+        const isManualIncluded = Boolean(t.id && includedFixedSet.has(t.id));
+        const isFixed = (autoFixed && !isExcluded) || (!autoFixed && isManualIncluded);
         if (t.type === 'expense') {
           if (isFixed) {
             fixedAmt += amt;
             fixedCount += 1;
-            fixedItems.push(t);
+            fixedItems.push({ tx: t, manual: !autoFixed && isManualIncluded });
             if (t.merchant && !fixedNames.includes(t.merchant)) fixedNames.push(t.merchant);
           } else {
             varAmt += amt;
             varCount += 1;
             if (autoFixed && isExcluded) excludedFixedItems.push(t);
+            else variableItems.push(t);
           }
         } else if (t.type === 'refund') {
           if (isFixed) fixedAmt = Math.max(0, fixedAmt - amt);
@@ -1929,25 +2037,26 @@
 
       const toggleFixedBtn = document.getElementById('toggleFixedDetailBtn');
       const fixedDetailEl = document.getElementById('statsFixedDetailList');
-      const hasManageableFixed = fixedItems.length > 0 || excludedFixedItems.length > 0;
+      const hasAnyExpense = fixedItems.length > 0 || excludedFixedItems.length > 0 || variableItems.length > 0;
       if (toggleFixedBtn) {
-        toggleFixedBtn.classList.toggle('hidden', !hasManageableFixed);
-        toggleFixedBtn.textContent = state.showFixedDetail
-          ? '닫기 ▴'
-          : (excludedFixedItems.length > 0 ? `제외됨 ${excludedFixedItems.length}건 ▾` : '제외 관리 ▾');
+        toggleFixedBtn.classList.toggle('hidden', !hasAnyExpense);
+        toggleFixedBtn.textContent = state.showFixedDetail ? '닫기 ▴' : '항목 관리 ▾';
       }
       if (fixedDetailEl) {
-        if (state.showFixedDetail && hasManageableFixed) {
+        if (state.showFixedDetail && hasAnyExpense) {
           let detailHtml = '';
           if (fixedItems.length) {
             detailHtml += `<div class="text-[11px] font-bold text-[#6E5C8A]">이번 달 고정비 항목 (${fixedItems.length}건)</div>`;
-            detailHtml += fixedItems.map(t => `
+            detailHtml += fixedItems.map(({ tx: t, manual }) => `
               <div class="flex items-center justify-between gap-2 rounded-xl bg-[#FAF8FD] border border-[#EAE3F3] px-2.5 py-2">
                 <div class="min-w-0 flex-1">
-                  <div class="text-[12px] font-bold text-[#3D2C24] truncate">${escapeHtml(t.merchant || '결제 내역')}</div>
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="text-[12px] font-bold text-[#3D2C24] truncate">${escapeHtml(t.merchant || '결제 내역')}</span>
+                    ${manual ? '<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-[#ECE5F8] text-[#6E5C8A] shrink-0">직접 추가</span>' : ''}
+                  </div>
                   <div class="text-[10.5px] text-[#8C7263] num">${fmtShortDate(t.date)} · ${escapeHtml(t.category)} · ${fmtKRW(t.amount)}</div>
                 </div>
-                <button type="button" data-exclude-fixed-id="${escapeHtml(t.id)}" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#FFF0F0] text-[#D95555] whitespace-nowrap active:scale-95 transition shrink-0">제외</button>
+                <button type="button" ${manual ? `data-remove-included-fixed-id="${escapeHtml(t.id)}"` : `data-exclude-fixed-id="${escapeHtml(t.id)}"`} class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#FFF0F0] text-[#D95555] whitespace-nowrap active:scale-95 transition shrink-0">제외</button>
               </div>
             `).join('');
           }
@@ -1962,6 +2071,27 @@
                 <button type="button" data-restore-fixed-id="${escapeHtml(t.id)}" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#E6F6EE] text-[#3F8D65] whitespace-nowrap active:scale-95 transition shrink-0">복구</button>
               </div>
             `).join('');
+          }
+          if (variableItems.length) {
+            const sortedVars = variableItems.slice().sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0));
+            detailHtml += `
+              <div class="pt-1">
+                <button type="button" id="toggleVarPickerBtn" class="w-full py-2 rounded-xl bg-[#F3EEF9] text-[#6E5C8A] text-[11.5px] font-extrabold active:scale-[0.98] transition">
+                  ${state.showVarPicker ? '변동비 목록 접기 ▴' : `+ 이번 달 변동비에서 고정비로 추가 (${sortedVars.length}건) ▾`}
+                </button>
+              </div>
+            `;
+            if (state.showVarPicker) {
+              detailHtml += `<div class="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">` + sortedVars.map(t => `
+                <div class="flex items-center justify-between gap-2 rounded-xl bg-[#FFFDF9] border border-[#F2E6DA] px-2.5 py-2">
+                  <div class="min-w-0 flex-1">
+                    <div class="text-[12px] font-bold text-[#3D2C24] truncate">${escapeHtml(t.merchant || '결제 내역')}</div>
+                    <div class="text-[10.5px] text-[#8C7263] num">${fmtShortDate(t.date)} · ${escapeHtml(t.category)} · ${fmtKRW(t.amount)}</div>
+                  </div>
+                  <button type="button" data-include-fixed-id="${escapeHtml(t.id)}" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#ECE5F8] text-[#6E5C8A] whitespace-nowrap active:scale-95 transition shrink-0">+ 고정비</button>
+                </div>
+              `).join('') + `</div>`;
+            }
           }
           fixedDetailEl.innerHTML = detailHtml;
           fixedDetailEl.classList.remove('hidden');
@@ -2030,7 +2160,7 @@
       const yrSav = yrInc - yrExp;
       const savRate = yrInc > 0 ? Math.round((yrSav / yrInc) * 100) : 0;
 
-      setTxt('annualYearTitle', `${state.year}년 월별 수입 · 지출 · 저축`);
+      setTxt('annualYearTitle', `${state.year}년 월별 흐름`);
       setTxt('annualIncomeVal', fmtCompactKRW(yrInc) + '원');
       setTxt('annualExpenseVal', fmtCompactKRW(yrExp) + '원');
       const savEl = document.getElementById('annualSavingsVal');
@@ -2041,7 +2171,7 @@
       const rateEl = document.getElementById('annualSavingsRate');
       if (rateEl) {
         rateEl.textContent = yrInc > 0 ? `저축률 ${savRate}%` : '수입 없음';
-        rateEl.className = `text-[11px] font-bold px-2 py-0.5 rounded-full num ${savRate >= 0 ? 'bg-[#E6F6EE] text-[#3F8D65]' : 'bg-[#FFF0F0] text-[#D95555]'}`;
+        rateEl.className = `text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 num ${savRate >= 0 ? 'bg-[#E6F6EE] text-[#3F8D65]' : 'bg-[#FFF0F0] text-[#D95555]'}`;
       }
 
       const annualCanvas = document.getElementById('annualTrendChart');
@@ -2084,6 +2214,16 @@
             responsive: true,
             maintainAspectRatio: false,
             interaction: { mode: 'index', intersect: false },
+            onClick: (_evt, elements) => {
+              if (elements && elements.length > 0) {
+                const idx = elements[0].index;
+                if (idx >= 0 && idx < 12 && state.month !== idx + 1) {
+                  state.month = idx + 1;
+                  state.selectedDate = null;
+                  renderAll();
+                }
+              }
+            },
             plugins: {
               legend: {
                 display: true,
@@ -2220,11 +2360,57 @@
       selectEl.value = target || methods[0] || '신한카드';
     }
 
+    function renderRulesModal() {
+      const list = Array.isArray(state.rules) ? state.rules : [];
+      const subEl = document.getElementById('rulesModalSub');
+      if (subEl) subEl.textContent = `총 ${list.length.toLocaleString()}개 등록됨 · 키워드가 포함된 가맹점을 자동 분류`;
+      const q = (state.rulesSearch || '').trim().toLowerCase();
+      const filtered = q
+        ? list.filter(r =>
+            String(r.keyword || '').toLowerCase().includes(q) ||
+            String(r.category || '').toLowerCase().includes(q)
+          )
+        : list;
+      const container = document.getElementById('rulesListContainer');
+      if (!container) return;
+      if (!filtered.length) {
+        container.innerHTML = `<div class="py-10 text-center text-[12.5px] text-[#8C7263]">${q ? '검색된 규칙이 없어요.' : '등록된 규칙이 아직 없어요. 위에서 추가하거나 자동 등록을 눌러보세요 🐾'}</div>`;
+        return;
+      }
+      const limit = Math.max(60, state.rulesLimit || 60);
+      const visible = filtered.slice(0, limit);
+      const rem = filtered.length - visible.length;
+      let html = visible.map(r => `
+        <div class="flex items-center justify-between gap-2 rounded-2xl bg-[#FFFBF6] border border-[#F2E5D7] px-3 py-2">
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <img src="${getCatImg(r.category)}" alt="${escapeHtml(r.category)}" class="w-8 h-8 rounded-xl cat-img shrink-0" />
+            <div class="min-w-0 flex-1">
+              <div class="text-[12.5px] font-extrabold text-[#3D2C24] truncate">${escapeHtml(r.keyword)}</div>
+              <div class="text-[10.5px] font-bold text-[#8C7263]">${escapeHtml(r.category)}</div>
+            </div>
+          </div>
+          <button type="button" data-del-rule-kw="${escapeHtml(r.keyword)}" class="p-1.5 rounded-xl bg-[#FFF0F0] text-[#E05A5A] active:scale-95 transition shrink-0" aria-label="${escapeHtml(r.keyword)} 삭제">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      `).join('');
+      if (rem > 0) {
+        html += `<button type="button" id="loadMoreRulesBtn" class="w-full py-2.5 rounded-2xl bg-[#FFF0E4] text-[#4E392E] text-[12px] font-extrabold active:scale-[0.98] transition">더 보기 (남은 ${rem.toLocaleString()}개)</button>`;
+      }
+      container.innerHTML = html;
+      if (window.lucide) lucide.createIcons();
+    }
+
     function renderSettings() {
       document.getElementById('settingsBudgetDesc').textContent = fmtKRW(state.budget);
       const sheetLink = document.getElementById('openSheetLink');
       if (sheetLink) {
         sheetLink.href = state.sheetUrl || '#';
+      }
+      const rulesCountEl = document.getElementById('rulesCountDesc');
+      if (rulesCountEl) {
+        const cnt = Array.isArray(state.rules) ? state.rules.length : 0;
+        rulesCountEl.textContent = `등록된 규칙 ${cnt.toLocaleString()}개`;
       }
 
       const chipsEl = document.getElementById('paymentMethodChips');
@@ -2474,9 +2660,116 @@
       renderAll();
     }
 
+    let currentMerchantSuggestions = [];
+
+    function getMerchantSuggestions(query) {
+      const q = String(query || '').trim().toLowerCase();
+      if (!q) return [];
+      const map = new Map();
+
+      // 1) Rules 시트 단골 키워드 반영 (높은 기본 우선순위)
+      const rules = Array.isArray(state.rules) ? state.rules : [];
+      for (const r of rules) {
+        const kw = String(r.keyword || '').trim();
+        const cat = String(r.category || '').trim();
+        if (!kw || !cat) continue;
+        const low = kw.toLowerCase();
+        if (!low.includes(q)) continue;
+        const starts = low.startsWith(q) ? 50 : 0;
+        map.set(low, { merchant: kw, category: cat, method: '', score: 10 + starts });
+      }
+
+      // 2) 과거 거래 내역 빈도 및 자주 쓴 결제수단 반영
+      const freq = new Map();
+      for (const t of state.transactions) {
+        const m = String(t.merchant || '').trim();
+        if (!m || m === '결제 내역' || m === '가져온 내역') continue;
+        const low = m.toLowerCase();
+        if (!low.includes(q)) continue;
+        if (!freq.has(low)) {
+          freq.set(low, { merchant: m, cats: {}, methods: {}, count: 0 });
+        }
+        const entry = freq.get(low);
+        entry.count += 1;
+        const c = t.category === '생활·의료' ? '병원·의료' : (t.category || '기타');
+        if (c && c !== '기타') entry.cats[c] = (entry.cats[c] || 0) + 1;
+        if (t.method) entry.methods[t.method] = (entry.methods[t.method] || 0) + 1;
+      }
+
+      freq.forEach((info, low) => {
+        let topCat = '식비', topCatCnt = 0;
+        Object.entries(info.cats).forEach(([c, n]) => {
+          if (n > topCatCnt) { topCat = c; topCatCnt = n; }
+        });
+        let topMethod = '', topMethCnt = 0;
+        Object.entries(info.methods).forEach(([md, n]) => {
+          if (n > topMethCnt) { topMethod = md; topMethCnt = n; }
+        });
+        const starts = low.startsWith(q) ? 50 : 0;
+        const score = Math.min(40, info.count) + starts;
+        const prev = map.get(low);
+        if (prev) {
+          prev.score += score;
+          if (!prev.method && topMethod) prev.method = topMethod;
+        } else {
+          map.set(low, { merchant: info.merchant, category: topCatCnt > 0 ? topCat : '기타', method: topMethod, score });
+        }
+      });
+
+      return Array.from(map.values())
+        .sort((a, b) => b.score - a.score || a.merchant.length - b.merchant.length)
+        .slice(0, 6);
+    }
+
+    function autoPickCategoryForMerchant(rawMerchant) {
+      if (state.modalCatTouched) return;
+      const target = String(rawMerchant || '').trim().toLowerCase();
+      if (target.length < 2) return;
+      let bestCat = '';
+      let bestLen = 0;
+      const rules = Array.isArray(state.rules) ? state.rules : [];
+      for (const r of rules) {
+        const kw = String(r.keyword || '').trim().toLowerCase();
+        const cat = String(r.category || '').trim();
+        if (!kw || !cat || kw.length < 2) continue;
+        if (target === kw) { bestCat = cat; break; }
+        if (target.includes(kw) && kw.length > bestLen) {
+          bestLen = kw.length;
+          bestCat = cat;
+        }
+      }
+      if (bestCat) {
+        const catSel = document.getElementById('mCategory');
+        if (catSel && Array.from(catSel.options).some(o => o.value === bestCat)) {
+          catSel.value = bestCat;
+          document.getElementById('modalCatImg').src = getCatImg(bestCat);
+        }
+      }
+    }
+
+    function renderMerchantSuggestions(query) {
+      const box = document.getElementById('merchantSuggestions');
+      if (!box) return;
+      const list = getMerchantSuggestions(query);
+      currentMerchantSuggestions = list;
+      if (!list.length) {
+        box.innerHTML = '';
+        box.classList.add('hidden');
+        return;
+      }
+      box.innerHTML = list.map((item, idx) => `
+        <button type="button" data-suggest-idx="${idx}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFF4E8] border border-[#EED9C4] text-[11.5px] font-bold text-[#4E392E] active:scale-95 transition max-w-full">
+          <span class="truncate max-w-[140px]">${escapeHtml(item.merchant)}</span>
+          <span class="text-[10px] font-semibold text-[#A48B7C] shrink-0">${escapeHtml(item.category)}</span>
+        </button>
+      `).join('');
+      box.classList.remove('hidden');
+    }
+
     function openTxModal(tx = null, presetDate = null) {
       state.editingId = tx ? tx.id : null;
       state.modalType = tx ? tx.type : 'expense';
+      state.modalCatTouched = Boolean(tx);
       const cat = tx ? (tx.category === '생활·의료' ? '병원·의료' : tx.category) : '식비';
       const defaultDate = presetDate || (state.activeTab === 'history' && state.selectedDate ? state.selectedDate : getTodayDateStr());
       document.getElementById('txModalTitle').textContent = tx ? '내역 수정' : '내역 직접 추가';
@@ -2489,6 +2782,8 @@
       document.getElementById('mDate').value = tx ? tx.date : defaultDate;
       document.getElementById('mMemo').value = tx ? (tx.memo || '') : '';
       document.getElementById('deleteTxBtn').classList.toggle('hidden', !tx);
+      const sugBox = document.getElementById('merchantSuggestions');
+      if (sugBox) { sugBox.innerHTML = ''; sugBox.classList.add('hidden'); }
       syncModalTypeButtons();
       document.getElementById('txModal').classList.remove('hidden');
     }
@@ -3056,6 +3351,25 @@
       document.getElementById('nextMonthBtn').addEventListener('click', () => shiftMonth(1));
       document.getElementById('histPrevMonth').addEventListener('click', () => shiftMonth(-1));
       document.getElementById('histNextMonth').addEventListener('click', () => shiftMonth(1));
+      document.getElementById('statsPrevMonth')?.addEventListener('click', () => shiftMonth(-1));
+      document.getElementById('statsNextMonth')?.addEventListener('click', () => shiftMonth(1));
+      document.getElementById('statsTodayBtn')?.addEventListener('click', () => {
+        const today = new Date();
+        state.year = today.getFullYear();
+        state.month = today.getMonth() + 1;
+        state.selectedDate = null;
+        renderAll();
+      });
+      document.getElementById('annualPrevYear')?.addEventListener('click', () => {
+        state.year -= 1;
+        state.selectedDate = null;
+        renderAll();
+      });
+      document.getElementById('annualNextYear')?.addEventListener('click', () => {
+        state.year += 1;
+        state.selectedDate = null;
+        renderAll();
+      });
       document.getElementById('histTodayBtn')?.addEventListener('click', () => {
         const today = new Date();
         state.year = today.getFullYear();
@@ -3080,17 +3394,17 @@
         if (window.lucide) lucide.createIcons();
       });
 
-      // 달력 좌우 스와이프로 이전/다음 달 이동
-      const calCardEl = document.getElementById('historyCalendarCard');
-      if (calCardEl) {
+      // 달력 및 통계 월 네비게이션 좌우 스와이프
+      const attachMonthSwipe = (el) => {
+        if (!el) return;
         let swStartX = 0, swStartY = 0, swStartT = 0;
-        calCardEl.addEventListener('touchstart', (e) => {
+        el.addEventListener('touchstart', (e) => {
           if (!e.touches || e.touches.length !== 1) return;
           swStartX = e.touches[0].clientX;
           swStartY = e.touches[0].clientY;
           swStartT = Date.now();
         }, { passive: true });
-        calCardEl.addEventListener('touchend', (e) => {
+        el.addEventListener('touchend', (e) => {
           if (!swStartT || !e.changedTouches || !e.changedTouches.length) return;
           const dx = e.changedTouches[0].clientX - swStartX;
           const dy = e.changedTouches[0].clientY - swStartY;
@@ -3100,7 +3414,9 @@
             shiftMonth(dx < 0 ? 1 : -1);
           }
         }, { passive: true });
-      }
+      };
+      attachMonthSwipe(document.getElementById('historyCalendarCard'));
+      attachMonthSwipe(document.getElementById('statsNavCard'));
 
       const persistFixedExcluded = async (nextIds, toastMsg) => {
         state.fixedExcludedIds = nextIds;
@@ -3129,8 +3445,36 @@
         }
       };
 
+      const persistFixedIncluded = async (nextIds, toastMsg) => {
+        state.fixedIncludedIds = nextIds;
+        saveState();
+        renderStats();
+        try {
+          const res = await saveFixedIncludedToSheet(nextIds);
+          if (res && res.locked) {
+            handleLockedResponse(res);
+            return;
+          }
+          if (res && res.ok) {
+            if (Array.isArray(res.fixedIncludedIds)) {
+              state.fixedIncludedIds = res.fixedIncludedIds;
+              saveState();
+              renderStats();
+            }
+            setSyncUI('ok');
+            showToast(toastMsg);
+          } else {
+            showToast((res && res.message) || '고정비 설정 저장에 실패했어요.');
+          }
+        } catch (err) {
+          console.error('setFixedIncluded error:', err);
+          showToast('고정비 설정 저장 중 오류가 발생했어요.');
+        }
+      };
+
       document.getElementById('toggleFixedDetailBtn')?.addEventListener('click', () => {
         state.showFixedDetail = !state.showFixedDetail;
+        if (!state.showFixedDetail) state.showVarPicker = false;
         renderStats();
       });
 
@@ -3139,6 +3483,28 @@
       document.getElementById('exportCsvBtn').addEventListener('click', exportCSV);
 
       document.getElementById('mainContent').addEventListener('click', (e) => {
+        const toggleVarBtn = e.target.closest('#toggleVarPickerBtn');
+        if (toggleVarBtn) {
+          state.showVarPicker = !state.showVarPicker;
+          renderStats();
+          return;
+        }
+        const includeFixedBtn = e.target.closest('[data-include-fixed-id]');
+        if (includeFixedBtn) {
+          const txId = includeFixedBtn.dataset.includeFixedId;
+          const cur = Array.isArray(state.fixedIncludedIds) ? state.fixedIncludedIds.slice() : [];
+          if (txId && !cur.includes(txId)) {
+            persistFixedIncluded([...cur, txId], '이 내역 1건을 고정비에 포함했어요 🐾');
+          }
+          return;
+        }
+        const removeIncFixedBtn = e.target.closest('[data-remove-included-fixed-id]');
+        if (removeIncFixedBtn) {
+          const txId = removeIncFixedBtn.dataset.removeIncludedFixedId;
+          const cur = Array.isArray(state.fixedIncludedIds) ? state.fixedIncludedIds.slice() : [];
+          persistFixedIncluded(cur.filter(id => id !== txId), '이 내역을 다시 변동비로 돌렸어요.');
+          return;
+        }
         const excludeFixedBtn = e.target.closest('[data-exclude-fixed-id]');
         if (excludeFixedBtn) {
           const txId = excludeFixedBtn.dataset.excludeFixedId;
@@ -3243,7 +3609,35 @@
         });
       });
 
+      document.getElementById('mMerchant')?.addEventListener('input', (e) => {
+        const val = e.target.value;
+        renderMerchantSuggestions(val);
+        autoPickCategoryForMerchant(val);
+      });
+      document.getElementById('mMerchant')?.addEventListener('focus', (e) => {
+        if (e.target.value.trim()) renderMerchantSuggestions(e.target.value);
+      });
+      document.getElementById('merchantSuggestions')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-suggest-idx]');
+        if (!btn) return;
+        const item = currentMerchantSuggestions[Number(btn.dataset.suggestIdx)];
+        if (!item) return;
+        document.getElementById('mMerchant').value = item.merchant;
+        const catSel = document.getElementById('mCategory');
+        if (item.category && catSel && Array.from(catSel.options).some(o => o.value === item.category)) {
+          catSel.value = item.category;
+          document.getElementById('modalCatImg').src = getCatImg(item.category);
+          state.modalCatTouched = true;
+        }
+        if (item.method) {
+          renderMethodSelectOptions(document.getElementById('mMethod'), item.method);
+        }
+        const box = document.getElementById('merchantSuggestions');
+        if (box) { box.innerHTML = ''; box.classList.add('hidden'); }
+      });
+
       document.getElementById('mCategory').addEventListener('change', (e) => {
+        state.modalCatTouched = true;
         document.getElementById('modalCatImg').src = getCatImg(e.target.value);
       });
 
@@ -3582,6 +3976,11 @@
             return;
           }
           if (res && res.ok) {
+            if (Array.isArray(res.rules)) {
+              state.rules = res.rules;
+              saveState();
+              renderSettings();
+            }
             setSyncUI('ok');
             if (res.added > 0) {
               showToast(`Rules 시트에 ${res.added}건 추가 완료 (기본 ${res.addedDefaults} · 단골 ${res.addedExtracted} / 총 ${res.totalRules}개) 🐾`);
@@ -3597,6 +3996,107 @@
         } finally {
           btn.disabled = false;
           btn.textContent = origText;
+        }
+      });
+
+      const closeRulesModal = () => {
+        document.getElementById('rulesModal')?.classList.add('hidden');
+      };
+      document.getElementById('openRulesModalBtn')?.addEventListener('click', () => {
+        state.rulesSearch = '';
+        state.rulesLimit = 60;
+        const sInp = document.getElementById('rulesSearchInput');
+        if (sInp) sInp.value = '';
+        const kInp = document.getElementById('newRuleKeyword');
+        if (kInp) kInp.value = '';
+        renderRulesModal();
+        document.getElementById('rulesModal')?.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      });
+      document.getElementById('closeRulesModal')?.addEventListener('click', closeRulesModal);
+      document.getElementById('rulesSearchInput')?.addEventListener('input', (e) => {
+        state.rulesSearch = e.target.value;
+        state.rulesLimit = 60;
+        renderRulesModal();
+      });
+      const handleAddRule = async () => {
+        const kwInp = document.getElementById('newRuleKeyword');
+        const catSel = document.getElementById('newRuleCategory');
+        const btn = document.getElementById('addRuleBtn');
+        const kw = String(kwInp?.value || '').trim();
+        const cat = String(catSel?.value || '').trim();
+        if (kw.length < 2) {
+          showToast('키워드는 2자 이상 입력해 주세요.');
+          return;
+        }
+        if (btn) btn.disabled = true;
+        try {
+          const res = await saveRuleToSheet(kw, cat);
+          if (res && res.locked) {
+            closeRulesModal();
+            handleLockedResponse(res);
+            return;
+          }
+          if (res && res.ok) {
+            if (Array.isArray(res.rules)) state.rules = res.rules;
+            saveState();
+            renderSettings();
+            renderRulesModal();
+            if (kwInp) kwInp.value = '';
+            setSyncUI('ok');
+            showToast(`'${kw}' → ${cat} 규칙을 저장했어요 🐾`);
+          } else {
+            showToast((res && res.message) || '규칙 저장에 실패했어요.');
+          }
+        } catch (err) {
+          console.error('saveRule error:', err);
+          showToast('규칙 저장 중 오류가 발생했어요.');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      };
+      document.getElementById('addRuleBtn')?.addEventListener('click', handleAddRule);
+      document.getElementById('newRuleKeyword')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleAddRule();
+        }
+      });
+      document.getElementById('rulesListContainer')?.addEventListener('click', async (e) => {
+        const moreBtn = e.target.closest('#loadMoreRulesBtn');
+        if (moreBtn) {
+          state.rulesLimit = (state.rulesLimit || 60) + 80;
+          renderRulesModal();
+          return;
+        }
+        const delBtn = e.target.closest('[data-del-rule-kw]');
+        if (!delBtn) return;
+        const kw = delBtn.dataset.delRuleKw;
+        if (!kw) return;
+        delBtn.disabled = true;
+        try {
+          const res = await deleteRuleFromSheet(kw);
+          if (res && res.locked) {
+            closeRulesModal();
+            handleLockedResponse(res);
+            return;
+          }
+          if (res && res.ok) {
+            if (Array.isArray(res.rules)) state.rules = res.rules;
+            else state.rules = (state.rules || []).filter(r => r.keyword.toLowerCase() !== kw.toLowerCase());
+            saveState();
+            renderSettings();
+            renderRulesModal();
+            setSyncUI('ok');
+            showToast(`'${kw}' 규칙을 삭제했어요.`);
+          } else {
+            showToast('규칙 삭제에 실패했어요.');
+          }
+        } catch (err) {
+          console.error('deleteRule error:', err);
+          showToast('규칙 삭제 중 오류가 발생했어요.');
+        } finally {
+          delBtn.disabled = false;
         }
       });
 
@@ -3674,7 +4174,7 @@
         );
       });
 
-      ['txModal', 'budgetModal', 'importModal', 'recurringModal', 'changePwModal', 'cardTargetModal'].forEach(id => {
+      ['txModal', 'budgetModal', 'importModal', 'recurringModal', 'changePwModal', 'cardTargetModal', 'rulesModal'].forEach(id => {
         document.getElementById(id)?.addEventListener('click', (e) => {
           if (e.target.id === id) e.target.classList.add('hidden');
         });
