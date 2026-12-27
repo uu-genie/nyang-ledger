@@ -782,6 +782,122 @@ test('네이버 지도 API 설정·테스트 및 미등록 상호 자동 분류 
   assert.equal(cleared.naverClientIdMask, '');
 });
 
+test('카카오맵 카테고리 그룹코드 및 업종 문자열이 정확히 매핑된다', () => {
+  const gas = loadGasRuntime();
+  assert.equal(gas.mapKakaoCategory_('CE7', '음식점 > 카페 > 커피전문점'), '카페');
+  assert.equal(gas.mapKakaoCategory_('FD6', '음식점 > 중식 > 중화요리'), '식비');
+  assert.equal(gas.mapKakaoCategory_('FD6', '음식점 > 간식 > 제과,베이커리'), '카페');
+  assert.equal(gas.mapKakaoCategory_('CE7', '가정,생활 > 스터디카페'), '교육');
+  assert.equal(gas.mapKakaoCategory_('CS2', '가정,생활 > 편의점'), '편의점·마트');
+  assert.equal(gas.mapKakaoCategory_('HP8', '의료,건강 > 병원 > 내과'), '병원·의료');
+  assert.equal(gas.mapKakaoCategory_('PM9', '의료,건강 > 약국'), '병원·의료');
+  assert.equal(gas.mapKakaoCategory_('OL7', '교통,수송 > 주유소'), '교통');
+  assert.equal(gas.mapKakaoCategory_('', '스포츠,레저 > 골프 > 스크린골프'), '문화생활');
+  assert.equal(gas.mapKakaoCategory_('', '가정,생활 > 미용 > 미용실'), '미용');
+  assert.equal(gas.mapKakaoCategory_('', '의료,건강 > 동물병원'), '생필품');
+});
+
+test('카카오맵 API 키 저장·테스트·자동 분류 및 Rules 자동 학습이 정상 동작한다', () => {
+  const gas = loadGasRuntime([], (url, opts) => {
+    assert.equal(opts.headers.Authorization, 'KakaoAK kakao_rest_key_987654321');
+    const q = decodeURIComponent(new URL(url).searchParams.get('query') || '');
+    if (q === '잔걸음') {
+      return {
+        status: 200,
+        body: {
+          documents: [
+            {
+              place_name: '잔걸음',
+              category_group_code: 'CE7',
+              category_group_name: '카페',
+              category_name: '음식점 > 카페 > 커피전문점',
+              road_address_name: '대구 중구 동성로 12'
+            }
+          ]
+        }
+      };
+    }
+    if (q === '비산루카스') {
+      return {
+        status: 200,
+        body: {
+          documents: [
+            {
+              place_name: '루카스커피 비산점',
+              category_group_code: 'CE7',
+              category_group_name: '카페',
+              category_name: '음식점 > 카페',
+              road_address_name: '대구 서구 비산동 1'
+            }
+          ]
+        }
+      };
+    }
+    return { status: 200, body: { documents: [] } };
+  });
+
+  gas.apiCall({ action: 'setupSecret', newSecret: 'pw1234' });
+
+  // 저장 전 임시 키("KakaoAK " 접두어 포함 입력도 자동 정리)로 테스트
+  const preTest = gas.apiCall({
+    action: 'testKakaoLookup',
+    secret: 'pw1234',
+    query: '비산루카스',
+    restApiKey: 'KakaoAK kakao_rest_key_987654321'
+  });
+  assert.equal(preTest.ok, true);
+  assert.equal(preTest.category, '카페');
+  assert.equal(preTest.matchedTitle, '루카스커피 비산점');
+
+  // 저장 — 원문 키 절대 노출 금지
+  const saved = gas.apiCall({
+    action: 'setKakaoApiConfig',
+    secret: 'pw1234',
+    restApiKey: 'KakaoAK kakao_rest_key_987654321'
+  });
+  assert.equal(saved.ok, true);
+  assert.equal(saved.kakaoApiConfigured, true);
+  assert.equal(saved.kakaoKeyMask, 'kaka••••');
+  assert.equal(JSON.stringify(saved).includes('kakao_rest_key_987654321'), false);
+
+  const listAfter = gas.apiCall({ action: 'list', secret: 'pw1234' });
+  assert.equal(listAfter.kakaoApiConfigured, true);
+  assert.equal(listAfter.kakaoKeyMask, 'kaka••••');
+  assert.equal(JSON.stringify(listAfter).includes('kakao_rest_key_987654321'), false);
+
+  // 1차 결제: 카카오맵으로 '카페' 분류 + Rules 학습
+  const c1 = gas.__fetchCalls.length;
+  const r1 = gas.apiCall({
+    action: 'ingest',
+    secret: 'pw1234',
+    source: 'sms',
+    rawText: '[Web발신]\n신한카드(1234) 승인 5,500원 12/27 10:15 잔걸음'
+  });
+  assert.equal(r1.ok, true);
+  assert.equal(r1.tx.category, '카페');
+  assert.ok(r1.message.includes('카카오맵'));
+  assert.equal(gas.__fetchCalls.length, c1 + 1);
+
+  // 2차 결제: Rules 적중 → API 호출 0회
+  const c2 = gas.__fetchCalls.length;
+  const r2 = gas.apiCall({
+    action: 'ingest',
+    secret: 'pw1234',
+    source: 'sms',
+    rawText: '[Web발신]\n신한카드(1234) 승인 6,000원 12/27 15:20 잔걸음'
+  });
+  assert.equal(r2.ok, true);
+  assert.equal(r2.tx.category, '카페');
+  assert.equal(gas.__fetchCalls.length, c2);
+
+  // 연결 해제
+  const cleared = gas.apiCall({ action: 'setKakaoApiConfig', secret: 'pw1234', clear: true });
+  assert.equal(cleared.ok, true);
+  assert.equal(cleared.kakaoApiConfigured, false);
+  assert.equal(cleared.kakaoKeyMask, '');
+});
+
+
 
 
 

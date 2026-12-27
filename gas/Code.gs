@@ -8,6 +8,7 @@ const PROP_SECRET_SALT = 'LEDGER_SECRET_SALT';
 const PROP_SECRET_PLAIN = 'LEDGER_SECRET';
 const PROP_NAVER_CLIENT_ID = 'NAVER_CLIENT_ID';
 const PROP_NAVER_CLIENT_SECRET = 'NAVER_CLIENT_SECRET';
+const PROP_KAKAO_REST_KEY = 'KAKAO_REST_KEY';
 const AUTH_MAX_FAILS = 5;
 const AUTH_LOCK_SECONDS = 300;
 const AUTH_FAIL_CACHE_KEY = 'nyang_auth_fail_count';
@@ -278,9 +279,9 @@ function handleApiRequest_(body) {
       if (savedList.length === 1 && skippedList.length === 0) {
         const saved = savedList[0];
         const firstSrc = parsedList.find(p => p && p.merchant === saved.merchant && p.amount === saved.amount);
-        const catTag = firstSrc && firstSrc._categorySource === 'naver'
-          ? `${saved.category} · 네이버지도`
-          : saved.category;
+        let catTag = saved.category;
+        if (firstSrc && firstSrc._categorySource === 'kakao') catTag = `${saved.category} · 카카오맵`;
+        else if (firstSrc && firstSrc._categorySource === 'naver') catTag = `${saved.category} · 네이버지도`;
         return {
           ok: true,
           skipped: false,
@@ -402,6 +403,19 @@ function handleApiRequest_(body) {
       return lookupNaverLocalCategory_(query, override);
     }
 
+    if (action === 'setKakaoApiConfig') {
+      return setKakaoConfig_(req.restApiKey, Boolean(req.clear));
+    }
+
+    if (action === 'testKakaoLookup') {
+      const query = String(req.query || '').trim();
+      if (!query) {
+        return { ok: false, message: '테스트할 상호명을 입력해 주세요.' };
+      }
+      const overrideKey = String(req.restApiKey || '').trim();
+      return lookupKakaoLocalCategory_(query, overrideKey || null);
+    }
+
     return { ok: false, message: '알 수 없는 action입니다.' };
   } catch (err) {
     return { ok: false, message: String(err) };
@@ -449,6 +463,7 @@ function getAllData_(skipAutoRecurring) {
   transactions.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
   const sheetUrl = typeof ss.getUrl === 'function' ? ss.getUrl() : '';
   const naverCfg = getNaverConfig_();
+  const kakaoCfg = getKakaoConfig_();
   return {
     ok: true,
     budget: getBudget_(),
@@ -461,7 +476,9 @@ function getAllData_(skipAutoRecurring) {
     fixedIncludedIds: getFixedIncluded_(),
     rules: getRulesList_(),
     naverApiConfigured: naverCfg.configured,
-    naverClientIdMask: naverCfg.maskedClientId
+    naverClientIdMask: naverCfg.maskedClientId,
+    kakaoApiConfigured: kakaoCfg.configured,
+    kakaoKeyMask: kakaoCfg.maskedKey
   };
 }
 
@@ -1808,14 +1825,26 @@ function parsePaymentTextServer_(raw, forcedSource, opts) {
     else category = '기타';
   }
 
-  if (amount > 0 && category === '기타' && type === 'expense' && isNaverConfigured_()) {
-    const naverRes = lookupNaverLocalCategory_(merchant);
-    if (naverRes && naverRes.ok && naverRes.category) {
-      category = naverRes.category;
-      categorySource = 'naver';
-      try {
-        saveRule_(merchant, category);
-      } catch (e) {}
+  if (amount > 0 && category === '기타' && type === 'expense') {
+    if (isKakaoConfigured_()) {
+      const kakaoRes = lookupKakaoLocalCategory_(merchant);
+      if (kakaoRes && kakaoRes.ok && kakaoRes.category) {
+        category = kakaoRes.category;
+        categorySource = 'kakao';
+        try {
+          saveRule_(merchant, category);
+        } catch (e) {}
+      }
+    }
+    if (category === '기타' && isNaverConfigured_()) {
+      const naverRes = lookupNaverLocalCategory_(merchant);
+      if (naverRes && naverRes.ok && naverRes.category) {
+        category = naverRes.category;
+        categorySource = 'naver';
+        try {
+          saveRule_(merchant, category);
+        } catch (e) {}
+      }
     }
   }
 
@@ -2071,6 +2100,213 @@ function lookupNaverLocalCategory_(merchant, overrideCreds) {
       };
     }
     return { ok: false, configured: true, category: '', message: '네이버 지도 조회 중 오류: ' + errStr };
+  }
+}
+
+function getKakaoConfig_() {
+  const props = PropertiesService.getScriptProperties();
+  const restApiKey = String(props.getProperty(PROP_KAKAO_REST_KEY) || '').trim();
+  const configured = Boolean(restApiKey);
+  let maskedKey = '';
+  if (restApiKey) {
+    maskedKey = restApiKey.length > 4 ? (restApiKey.slice(0, 4) + '••••') : '••••';
+  }
+  return { restApiKey, configured, maskedKey };
+}
+
+function isKakaoConfigured_() {
+  return getKakaoConfig_().configured;
+}
+
+function setKakaoConfig_(rawKey, clear) {
+  const props = PropertiesService.getScriptProperties();
+  const key = String(rawKey || '').replace(/^KakaoAK\s+/i, '').trim();
+  if (clear || !key) {
+    props.deleteProperty(PROP_KAKAO_REST_KEY);
+    return { ok: true, kakaoApiConfigured: false, kakaoKeyMask: '' };
+  }
+  if (key.length < 10) {
+    return { ok: false, message: '올바른 카카오 REST API 키를 입력해 주세요.' };
+  }
+  props.setProperty(PROP_KAKAO_REST_KEY, key);
+  const updated = getKakaoConfig_();
+  return {
+    ok: true,
+    kakaoApiConfigured: updated.configured,
+    kakaoKeyMask: updated.maskedKey
+  };
+}
+
+function mapKakaoCategory_(groupCode, categoryName) {
+  const code = String(groupCode || '').trim().toUpperCase();
+  const name = String(categoryName || '').trim();
+
+  // 세부 업종 예외 우선 처리 (스터디카페, 보드게임/키즈카페, 동물병원, 스포츠/골프용품 등)
+  if (/스터디카페|독서실/.test(name)) return '교육';
+  if (/보드게임|만화방|만화카페|방탈출|키즈카페/.test(name)) return '문화생활';
+  if (/동물병원|반려동물|애견|펫샵/.test(name)) return '생필품';
+  if (/스포츠용품|골프용품|아웃도어/.test(name)) return '쇼핑';
+
+  // 카카오 공식 카테고리 그룹 코드
+  const codeMap = {
+    CE7: '카페',
+    FD6: '식비',
+    CS2: '편의점·마트',
+    MT1: '편의점·마트',
+    HP8: '병원·의료',
+    PM9: '병원·의료',
+    OL7: '교통',
+    PK6: '교통',
+    SW8: '교통',
+    CT1: '문화생활',
+    AT4: '문화생활',
+    AD5: '문화생활',
+    AC5: '교육',
+    SC4: '교육',
+    PS3: '교육',
+    BK9: '공과금',
+    PO3: '공과금',
+    AG2: '공과금'
+  };
+  if (code && codeMap[code]) {
+    // 음식점(FD6) 안에 베이커리/디저트/카페가 섞인 경우 카페로 세분화
+    if (code === 'FD6' && /카페|커피|디저트|베이커리|제과|빵|도넛|아이스크림|빙수|와플|마카롱/.test(name)) {
+      return '카페';
+    }
+    return codeMap[code];
+  }
+
+  // 그룹 코드가 비어있는 미용실·스크린골프·꽃집·의류·다이소 등은 상세 업종 문자열로 매핑
+  return mapNaverCategory_(name);
+}
+
+function lookupKakaoLocalCategory_(merchant, overrideKey) {
+  const cleanOverride = String(overrideKey || '').replace(/^KakaoAK\s+/i, '').trim();
+  const cfg = cleanOverride
+    ? { restApiKey: cleanOverride, configured: true }
+    : getKakaoConfig_();
+  if (!cfg.configured) {
+    return { ok: false, configured: false, category: '', message: '카카오 REST API 키가 설정되지 않았어요.' };
+  }
+  const query = cleanNaverQuery_(merchant);
+  if (!query) {
+    return { ok: false, configured: true, skipped: true, category: '', message: '검색할 수 없는 상호명이에요.' };
+  }
+  if (typeof UrlFetchApp === 'undefined') {
+    return { ok: false, configured: true, category: '', message: 'UrlFetchApp을 사용할 수 없는 환경이에요.' };
+  }
+  try {
+    const url = 'https://dapi.kakao.com/v2/local/search/keyword.json?query='
+      + encodeURIComponent(query) + '&size=5';
+    const res = UrlFetchApp.fetch(url, {
+      method: 'get',
+      headers: {
+        Authorization: 'KakaoAK ' + cfg.restApiKey
+      },
+      muteHttpExceptions: true
+    });
+    const status = res.getResponseCode();
+    const rawBody = res.getContentText() || '{}';
+    let data = {};
+    try { data = JSON.parse(rawBody); } catch (e) {}
+
+    if (status === 401) {
+      return {
+        ok: false,
+        configured: true,
+        status,
+        category: '',
+        message: '카카오 REST API 키가 올바르지 않아요. [앱] > [플랫폼 키] > [REST API 키]를 확인해 주세요.'
+      };
+    }
+    if (status === 403) {
+      return {
+        ok: false,
+        configured: true,
+        status,
+        category: '',
+        message: '카카오맵 API가 꺼져 있어요. 카카오디벨로퍼스 앱 관리의 [카카오맵] > [사용 설정] 상태를 ON으로 켜 주세요.'
+      };
+    }
+    if (status === 400 && data && data.code === -10) {
+      return { ok: false, configured: true, status, category: '', message: '카카오맵 무료 쿼터를 모두 사용했어요.' };
+    }
+    if (status < 200 || status >= 300) {
+      const errMsg = (data && data.message) ? ` (${data.message})` : '';
+      return { ok: false, configured: true, status, category: '', message: `카카오맵 API 오류 HTTP ${status}${errMsg}` };
+    }
+
+    const docs = Array.isArray(data.documents) ? data.documents : [];
+    if (!docs.length) {
+      return { ok: false, configured: true, query, category: '', message: `"${query}" 검색 결과가 없어요.` };
+    }
+
+    let picked = null;
+    for (let i = 0; i < docs.length; i++) {
+      const title = String(docs[i].place_name || '').trim();
+      const catName = String(docs[i].category_name || '').trim();
+      const grpCode = String(docs[i].category_group_code || '').trim();
+      const mapped = mapKakaoCategory_(grpCode, catName);
+      if (mapped && naverTitleMatchesQuery_(query, title)) {
+        picked = {
+          title,
+          kakaoCategory: catName || String(docs[i].category_group_name || '').trim(),
+          address: String(docs[i].road_address_name || docs[i].address_name || '').trim(),
+          category: mapped
+        };
+        break;
+      }
+    }
+    if (!picked) {
+      for (let i = 0; i < docs.length; i++) {
+        const title = String(docs[i].place_name || '').trim();
+        const catName = String(docs[i].category_name || '').trim();
+        const grpCode = String(docs[i].category_group_code || '').trim();
+        const mapped = mapKakaoCategory_(grpCode, catName);
+        if (mapped) {
+          picked = {
+            title,
+            kakaoCategory: catName || String(docs[i].category_group_name || '').trim(),
+            address: String(docs[i].road_address_name || docs[i].address_name || '').trim(),
+            category: mapped
+          };
+          break;
+        }
+      }
+    }
+    if (!picked) {
+      const firstTitle = String(docs[0].place_name || '').trim();
+      const firstCat = String(docs[0].category_name || '').trim();
+      return {
+        ok: false,
+        configured: true,
+        query,
+        matchedTitle: firstTitle,
+        kakaoCategory: firstCat,
+        category: '',
+        message: `"${firstTitle}"(${firstCat || '업종 미상'})는 매핑할 카테고리가 없어요.`
+      };
+    }
+    return {
+      ok: true,
+      configured: true,
+      query,
+      matchedTitle: picked.title,
+      kakaoCategory: picked.kakaoCategory,
+      address: picked.address,
+      category: picked.category
+    };
+  } catch (err) {
+    const errStr = String(err || '');
+    if (/script\.external_request|권한|permission/i.test(errStr)) {
+      return {
+        ok: false,
+        configured: true,
+        category: '',
+        message: 'Apps Script 외부 연결 권한이 필요해요. Apps Script 편집기에서 setupSheet를 한 번 실행해 권한을 허용해 주세요.'
+      };
+    }
+    return { ok: false, configured: true, category: '', message: '카카오맵 조회 중 오류: ' + errStr };
   }
 }
 
