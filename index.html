@@ -1232,12 +1232,27 @@
       return s;
     }
 
-    function renderTxRow(t) {
+    function fmtShortDate(iso) {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return '';
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      const dow = ['일', '월', '화', '수', '목', '금', '토'][d.getDay()];
+      return `${Number(m[2])}.${Number(m[3])}(${dow})`;
+    }
+
+    function renderTxRow(t, opts = {}) {
       const imgSrc = getCatImg(t.category);
       const sign = t.type === 'expense' ? '-' : '+';
       const amtColor = t.type === 'income' ? 'text-[#459A6E]' : (t.type === 'refund' ? 'text-[#5D8FB8]' : 'text-[#3D2C24]');
-      const cleanTime = fmtTime(t.time);
+      const rawTime = fmtTime(t.time);
+      const cleanTime = rawTime && rawTime !== '00:00' ? rawTime : '';
+      const shortDate = opts && opts.showDate ? fmtShortDate(t.date) : '';
       const memoText = cleanDisplayMemo(t.memo);
+      const metaParts = [];
+      if (shortDate) metaParts.push(shortDate);
+      metaParts.push(escapeHtml(t.category));
+      metaParts.push(escapeHtml(t.method || '결제수단'));
+      if (cleanTime) metaParts.push(cleanTime);
       return `
         <button type="button" data-tx-id="${t.id}" class="tx-row w-full py-3 flex items-center gap-3 text-left hover:bg-[#FFF8F1] active:bg-[#FFEEE0] rounded-2xl px-1.5 -mx-1.5 transition">
           <img src="${imgSrc}" alt="${escapeHtml(t.category)}" class="w-12 h-12 rounded-2xl cat-img shrink-0 shadow-sm" />
@@ -1246,7 +1261,7 @@
               <span class="text-[13.5px] font-extrabold text-[#3D2C24] truncate ${memoText ? 'shrink-0 max-w-[65%]' : ''}">${escapeHtml(t.merchant || '미분류')}</span>
               ${memoText ? `<span class="text-[11px] font-medium text-[#A48B7C] truncate">${escapeHtml(memoText)}</span>` : ''}
             </div>
-            <div class="text-[11.5px] text-[#8C7263] mt-0.5 truncate">${escapeHtml(t.category)} · ${escapeHtml(t.method || '결제수단')}${cleanTime ? ' · ' + cleanTime : ''}</div>
+            <div class="text-[11.5px] text-[#8C7263] mt-0.5 truncate">${metaParts.join(' · ')}</div>
           </div>
           <div class="text-[14px] font-extrabold num shrink-0 ${amtColor}">${sign}${fmtKRW(t.amount)}</div>
         </button>
@@ -1293,7 +1308,7 @@
       // Recent list (top 5)
       const recentEl = document.getElementById('recentTxList');
       recentEl.innerHTML = list.length
-        ? list.slice(0, 5).map(renderTxRow).join('')
+        ? list.slice(0, 5).map(t => renderTxRow(t, { showDate: true })).join('')
         : '<div class="py-8 text-center text-[13px] text-[#8C7263]">이번 달 기록이 아직 없어요.</div>';
 
       // Home Donut Chart
